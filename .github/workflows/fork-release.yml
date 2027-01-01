@@ -120,7 +120,7 @@ jobs:
           ZERON_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           IFS=. read -r major minor patch <<<"$VERSION"
-          ./gradlew :app:testReleaseUnitTest :app:assembleRelease \
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease \
             -PzeronVersionCode="$((major * 10000000 + minor * 100000 + patch))" \
             --console=plain --no-configuration-cache
       - name: collect
