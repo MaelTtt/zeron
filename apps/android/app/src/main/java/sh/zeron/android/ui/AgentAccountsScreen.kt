@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItemDefaults
@@ -356,7 +355,7 @@ fun AgentAccountsScreen(model: AppModel, target: AccountsTarget, signIn: Boolean
         PasteCodeDialog(onDismiss = { request.complete(null) }, onCode = { request.complete(it) })
     }
     removing?.let { a ->
-        AlertDialog(
+        DeskDialog(
             onDismissRequest = { removing = null },
             icon = { ZIcon(ZIcons.Delete, null) },
             title = { Text("Remove account?") },
@@ -455,7 +454,7 @@ private fun ApiKeyDialog(agent: CloudStore.Agent, onDismiss: () -> Unit, onSave:
     var key by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    AlertDialog(
+    DeskDialog(
         onDismissRequest = onDismiss,
         icon = { ZIcon(ZIcons.Key, null) },
         title = { Text(agent.keyName) },
@@ -482,7 +481,7 @@ private fun ApiKeyDialog(agent: CloudStore.Agent, onDismiss: () -> Unit, onSave:
 @Composable
 private fun PasteCodeDialog(onDismiss: () -> Unit, onCode: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
-    AlertDialog(
+    DeskDialog(
         onDismissRequest = onDismiss,
         title = { Text("Paste the code") },
         text = {

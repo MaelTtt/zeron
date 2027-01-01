@@ -4,14 +4,12 @@ import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,10 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -51,11 +46,11 @@ import sh.zeron.android.R
 import sh.zeron.android.design.GeistMono
 import sh.zeron.android.design.ZIcon
 import sh.zeron.android.ui.ChoiceMenu
-import sh.zeron.android.ui.IconTile
+import sh.zeron.android.ui.Desk
+import sh.zeron.android.ui.DeskItem
+import sh.zeron.android.ui.DeskSheet
 import sh.zeron.android.ui.MenuChoice
 import sh.zeron.android.ui.MenuSection
-import sh.zeron.android.ui.cardColor
-import sh.zeron.android.ui.segmentedShapes
 import uniffi.zeron_core.DeviceView
 import uniffi.zeron_core.OrbPreset
 
@@ -240,45 +235,35 @@ fun VoiceMenu(controller: VoiceController, expanded: Boolean, onDismiss: () -> U
 @Composable
 fun VoiceHostPicker(controller: VoiceController, onDismiss: () -> Unit, onStarted: () -> Unit, onOpenSettings: () -> Unit) {
     val hosts = remember { controller.hosts() }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Talk to Codex on…", style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.padding(horizontal = 24.dp))
-            Spacer(Modifier.size(4.dp))
+    DeskSheet("Talk to Codex on…", onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 16.dp)) {
             Text(
                 if (hosts.isEmpty()) {
                     "No online device can host Codex voice. Start Zeron with remote voice enabled on your Mac or server."
                 } else {
                     "Audio stays on this phone. Codex and its tools run on the device you pick."
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
+                style = Desk.detail,
+                color = Desk.soft,
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
             )
-            Spacer(Modifier.size(16.dp))
-            val rows = hosts.size + 1
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                hosts.forEachIndexed { i, device ->
-                    SegmentedListItem(
-                        onClick = {
-                            onDismiss()
-                            if (controller.start(device)) onStarted()
-                        },
-                        shapes = segmentedShapes(i, rows),
-                        colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
-                        leadingContent = { IconTile(platformIcon(device)) },
-                        supportingContent = { Text("Ready") },
-                    ) { Text(device.name) }
-                }
-                SegmentedListItem(
-                    onClick = {
+            for (device in hosts) {
+                DeskItem(
+                    device.name,
+                    {
                         onDismiss()
-                        onOpenSettings()
+                        if (controller.start(device)) onStarted()
                     },
-                    shapes = segmentedShapes(hosts.size, rows),
-                    colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
-                    leadingContent = { IconTile(R.drawable.zi_settings_minimalistic) },
-                ) { Text("Voice settings") }
+                    detail = "Ready",
+                ) { ZIcon(platformIcon(device), null, Modifier.size(17.dp), tint = Desk.soft) }
             }
+            DeskItem(
+                "Voice settings",
+                {
+                    onDismiss()
+                    onOpenSettings()
+                },
+            ) { ZIcon(R.drawable.zi_settings_minimalistic, null, Modifier.size(17.dp), tint = Desk.soft) }
         }
     }
 }

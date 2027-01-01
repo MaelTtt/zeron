@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextAlign
@@ -294,7 +293,7 @@ fun NewSessionScreen(
         }
     }
     cloudFailure?.let { message ->
-        androidx.compose.material3.AlertDialog(
+        DeskDialog(
             onDismissRequest = { cloudFailure = null },
             icon = { ZIcon(ZIcons.Cloud, null) },
             title = { Text("Couldn't start on Cloud") },
@@ -346,127 +345,51 @@ private fun ProjectSheet(
     onNewCloudProject: (() -> Unit)?,
     onPick: (sh.zeron.android.core.NewSessionDraft) -> Unit,
 ) {
-    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val picked = projects.firstOrNull { it.id == draft.projectId }
     val groups = remember(projects) {
         projects.groupBy { it.groupKey }.values.sortedBy { it.first().groupName.lowercase() }
     }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-            item {
-                Text(
-                    "Project",
-                    style = MaterialTheme.typography.headlineSmallEmphasized,
-                    modifier = Modifier.padding(start = 24.dp, bottom = 16.dp),
-                )
-            }
-            groups.forEachIndexed { i, members ->
+    DeskSheet("Project", onDismiss) {
+        androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 16.dp)) {
+            groups.forEach { members ->
                 val first = members.first()
                 item(first.groupKey) {
                     val hosts = members.map { it.deviceName ?: "Host" }.distinct().sortedBy { it.lowercase() }
-                    ProjectRow(
-                        selected = first.groupKey == picked?.groupKey,
-                        index = i,
-                        count = groups.size,
-                        leading = { ProjectTile(first.groupName, first.colorIndex.toInt(), 40.dp) },
-                        title = first.groupName,
-                        supporting = hosts.joinToString(", "),
-                        mono = false,
-                    ) {
-                        val device = picked?.deviceId ?: draft.hostId
-                        val pick = members.firstOrNull { it.id == draft.projectId }
-                            ?: members.firstOrNull { it.deviceId == device }
-                            ?: members.firstOrNull { it.deviceOnline }
-                            ?: first
-                        onPick(draft.copy(projectId = pick.id, hostId = null, branch = if (pick.id == draft.projectId && !draft.cloud) draft.branch else null, cloud = pick.isCloud))
-                    }
+                    DeskItem(
+                        first.groupName,
+                        chosen = first.groupKey == picked?.groupKey,
+                        detail = hosts.joinToString(", "),
+                        leading = { ProjectTile(first.groupName, first.colorIndex.toInt(), 20.dp) },
+                        onClick = {
+                            val device = picked?.deviceId ?: draft.hostId
+                            val pick = members.firstOrNull { it.id == draft.projectId }
+                                ?: members.firstOrNull { it.deviceId == device }
+                                ?: members.firstOrNull { it.deviceOnline }
+                                ?: first
+                            onPick(draft.copy(projectId = pick.id, hostId = null, branch = if (pick.id == draft.projectId && !draft.cloud) draft.branch else null, cloud = pick.isCloud))
+                        },
+                    )
                 }
             }
             item("none") {
-                Spacer(Modifier.size(16.dp))
-                ProjectRow(
-                    selected = draft.projectId == null,
-                    index = 0,
-                    count = if (onNewCloudProject != null) 3 else 2,
-                    leading = { IconTile(ZIcons.Home) },
-                    title = "No project",
-                    supporting = "Run in a host's home folder",
-                    mono = false,
-                ) { onPick(draft.copy(projectId = null, hostId = draft.hostId ?: picked?.deviceId ?: projects.firstOrNull()?.deviceId, worktree = false)) }
+                if (groups.isNotEmpty()) DeskRule(Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                DeskItem(
+                    "No project",
+                    { onPick(draft.copy(projectId = null, hostId = draft.hostId ?: picked?.deviceId ?: projects.firstOrNull()?.deviceId, worktree = false)) },
+                    chosen = draft.projectId == null,
+                    detail = "Run in a host's home folder",
+                ) { ZIcon(ZIcons.Home, null, Modifier.size(17.dp), tint = Desk.soft) }
             }
             item("new") {
-                ProjectRow(
-                    selected = false,
-                    index = 1,
-                    count = if (onNewCloudProject != null) 3 else 2,
-                    leading = { IconTile(ZIcons.Plus) },
-                    title = "New project…",
-                    supporting = "Pick a folder on one of your computers",
-                    mono = false,
-                    onClick = onNewProject,
-                )
+                DeskItem("New project…", onNewProject, detail = "Pick a folder on one of your computers") { ZIcon(ZIcons.Plus, null, Modifier.size(17.dp), tint = Desk.soft) }
             }
             if (onNewCloudProject != null) {
                 item("new-cloud") {
-                    ProjectRow(
-                        selected = false,
-                        index = 2,
-                        count = 3,
-                        leading = { IconTile(ZIcons.Cloud) },
-                        title = "New Cloud project…",
-                        supporting = "A GitHub repository, run on Cloud machines",
-                        mono = false,
-                        onClick = onNewCloudProject,
-                    )
+                    DeskItem("New Cloud project…", onNewCloudProject, detail = "A GitHub repository, run on Cloud machines") { ZIcon(ZIcons.Cloud, null, Modifier.size(17.dp), tint = Desk.soft) }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun ProjectRow(
-    selected: Boolean,
-    index: Int,
-    count: Int,
-    leading: @Composable () -> Unit,
-    title: String,
-    supporting: String,
-    mono: Boolean,
-    onClick: () -> Unit,
-) {
-    androidx.compose.material3.SegmentedListItem(
-        onClick = onClick,
-        shapes = segmentedShapes(index, count),
-        colors = androidx.compose.material3.ListItemDefaults.segmentedColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else cardColor(),
-        ),
-        leadingContent = leading,
-        supportingContent = {
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = if (mono) sh.zeron.android.design.GeistMono else null,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        },
-        trailingContent = if (selected) {
-            {
-                Box(
-                    Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) { ZIcon(ZIcons.Check, "Selected", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary) }
-            }
-        } else {
-            null
-        },
-        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = androidx.compose.material3.ListItemDefaults.SegmentedGap),
-    ) { Text(title, style = MaterialTheme.typography.titleMedium) }
 }
 
 @Composable

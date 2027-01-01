@@ -30,12 +30,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -284,21 +280,21 @@ fun MentionSuggestions(model: ComposerModel, search: suspend (String) -> List<Fi
     }
     AnimatedVisibility(query != null && files.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(), modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = Desk.card,
             color = composerContainer(),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         ) {
-            Column(Modifier.padding(6.dp)) {
+            Column(Modifier.padding(4.dp)) {
                 files.forEach { file ->
                     val name = file.path.trimEnd('/').substringAfterLast('/')
                     val dir = file.path.trimEnd('/').substringBeforeLast('/', "")
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(Desk.control)
                             .clickable { model.insertMention(file) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ZIcon(if (file.isDir) ZIcons.Folder else ZIcons.Text, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -318,38 +314,21 @@ fun MentionSuggestions(model: ComposerModel, search: suspend (String) -> List<Fi
 
 @Composable
 fun ChoiceMenu(expanded: Boolean, onDismiss: () -> Unit, sections: List<MenuSection>) {
-    DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
-        val groups = sections.filter { it.choices.isNotEmpty() }
-        val all = groups.sumOf { it.choices.size }
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-            var index = 0
-            groups.forEach { section ->
-                section.title?.let { title -> MenuDefaults.Label { Text(title, style = MaterialTheme.typography.labelMedium) } }
-                section.choices.forEach { choice ->
-                    DropdownMenuItem(
-                        selected = choice.selected,
-                        onClick = {
-                            choice.onClick()
-                            onDismiss()
-                        },
-                        text = { Text(choice.label) },
-                        supportingText = choice.supporting?.let { { Text(it) } },
-                        shapes = MenuDefaults.itemShape(index++, all),
-                        leadingIcon = choice.leading,
-                        selectedLeadingIcon = choice.leading,
-                        trailingIcon = if (choice.selected) {
-                            { ZIcon(ZIcons.Check, null, Modifier.size(20.dp)) }
-                        } else {
-                            null
-                        },
-                        colors = MenuDefaults.selectableItemColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                    )
-                }
+    DeskMenu(expanded, onDismiss) {
+        sections.filter { it.choices.isNotEmpty() }.forEachIndexed { i, section ->
+            if (i > 0) DeskMenuRule()
+            section.title?.let { DeskMenuLabel(it) }
+            for (choice in section.choices) {
+                DeskMenuRow(
+                    choice.label,
+                    {
+                        choice.onClick()
+                        onDismiss()
+                    },
+                    supporting = choice.supporting,
+                    chosen = choice.selected,
+                    leading = choice.leading,
+                )
             }
         }
     }

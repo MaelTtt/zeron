@@ -14,7 +14,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -39,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,6 +88,9 @@ import uniffi.zeron_core.TerminalPhase
 
 enum class Latch { Off, Once, Locked }
 
+/** An id no terminal has, which opens another: no id at all goes back to the one already running. */
+internal fun newTerminal(): String = "new-${System.nanoTime()}"
+
 @Composable
 fun terminalBackground(): Color = if (LocalDarkTheme.current) Color(0xFF000000) else Color(0xFFF5F2FA)
 
@@ -114,8 +114,9 @@ fun TerminalScreen(
     var storeRevision by remember { mutableIntStateOf(0) }
     LaunchedEffect(chatId) { store.changes.collect { if (it == chatId) storeRevision++ } }
     val tabs = remember(storeRevision, client) { store.tabs(chatId) }
+    var shownId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(terminalId) }
     var current by remember {
-        mutableStateOf(store.tabs(chatId).let { all -> all.firstOrNull { it.ref.id == terminalId } ?: if (terminalId == null) all.firstOrNull { it.isLive } else null })
+        mutableStateOf(store.tabs(chatId).let { all -> all.firstOrNull { it.ref.id == shownId } ?: if (shownId == null) all.firstOrNull { it.isLive } else null })
     }
     var opening by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -132,6 +133,7 @@ fun TerminalScreen(
     fun show(tab: TerminalTab) {
         val wasFocused = terminal?.hasFocus() == true
         current = tab
+        shownId = tab.ref.id
         hasContent = false
         failure = null
         if (wasFocused) view.post { terminal?.showKeyboard() }
@@ -195,26 +197,13 @@ fun TerminalScreen(
     LaunchedEffect(dark) { store.dark = dark }
 
     Column(Modifier.fillMaxSize().background(terminalBackground())) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TonalCircleButton(ZIcons.Back, "Back", onClick = onBack, container = MaterialTheme.colorScheme.surfaceContainerHighest)
-            var switcher by remember { mutableStateOf(false) }
-            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                Column(
-                    Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Switch terminal") { switcher = true }.padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tab?.name ?: "Terminal", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f, fill = false))
-                        Spacer(Modifier.width(4.dp))
-                        ZIcon(ZIcons.ChevronDown, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (tab != null) {
-                        Text("${tab.folder} · $host", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+        var switcher by remember { mutableStateOf(false) }
+        DeskHeader(
+            tab?.name ?: "Terminal",
+            tab?.let { "${it.folder} · $host" },
+            onBack,
+            onTitle = { switcher = true },
+            below = {
                 ChoiceMenu(
                     switcher,
                     { switcher = false },
@@ -225,12 +214,12 @@ fun TerminalScreen(
                         MenuSection(null, listOf(MenuChoice("New terminal", leading = { ZIcon(ZIcons.Plus, null, Modifier.size(20.dp)) }) { openAnother() })),
                     ),
                 )
-            }
-            TonalCircleButton(ZIcons.Plus, "New terminal", onClick = { openAnother() }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
-            Spacer(Modifier.width(8.dp))
+            },
+        ) {
+            FlatIconButton(ZIcons.Plus, "New terminal", { openAnother() })
             var menu by remember { mutableStateOf(false) }
             Box {
-                TonalCircleButton(ZIcons.More, "Terminal options", onClick = { menu = true }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+                FlatIconButton(ZIcons.More, "Terminal options", { menu = true })
                 GroupedActionMenu(
                     menu,
                     { menu = false },
@@ -255,6 +244,7 @@ fun TerminalScreen(
                 )
             }
         }
+        DeskRule()
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab != null) {
@@ -287,7 +277,7 @@ fun TerminalScreen(
             }
             val loading = opening || (phase is TerminalPhase.Connecting && !hasContent && tab?.hasContentNow() != true)
             androidx.compose.animation.AnimatedVisibility(loading && failure == null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.Center)) {
-                LoadingIndicator(Modifier.size(48.dp))
+                Spinner(20.dp, Desk.quiet)
             }
             val status: Triple<String, Boolean, Pair<String, () -> Unit>?>? = when {
                 failure != null -> Triple(failure!!, true, "Try again" to { openAnother() })
@@ -320,9 +310,11 @@ fun TerminalScreen(
             ) {
                 FloatingActionButton(
                     onClick = { terminal?.showKeyboard() },
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) { ZIcon(ZIcons.Keyboard, "Show keyboard", Modifier.size(24.dp)) }
+                    shape = Desk.card,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(48.dp),
+                ) { ZIcon(ZIcons.Keyboard, "Show keyboard", Modifier.size(20.dp)) }
             }
         }
         androidx.compose.animation.AnimatedVisibility(focused && imeUp, enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
@@ -353,14 +345,13 @@ fun describeTerminalError(e: Exception): String = when (e) {
 @Composable
 private fun TerminalStatusPill(text: String, error: Boolean, spinning: Boolean, action: Pair<String, () -> Unit>?) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = Desk.card,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = 2.dp,
         modifier = Modifier.semantics { contentDescription = listOfNotNull(text, action?.first).joinToString(", ") },
     ) {
         Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = if (action != null) 6.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
             if (spinning) {
-                LoadingIndicator(Modifier.size(22.dp))
+                Spinner(14.dp)
             } else {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline))
             }

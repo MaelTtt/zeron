@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -164,7 +163,7 @@ fun CloudRepoPickerScreen(model: AppModel, onBack: () -> Unit, onCreated: (proje
         GitHubConnectSheet(model, onDismiss = { connecting = false }, onConnected = { attempt++ })
     }
     failure?.let { message ->
-        AlertDialog(
+        DeskDialog(
             onDismissRequest = { failure = null },
             icon = { ZIcon(ZIcons.Warning, null) },
             title = { Text("Couldn't add the project") },

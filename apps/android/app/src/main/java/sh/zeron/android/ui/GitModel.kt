@@ -28,7 +28,6 @@ import uniffi.zeron_core.GitStatus
 import uniffi.zeron_core.GraphRow
 import uniffi.zeron_core.gitGraph
 
-enum class GitTab { Changes, History }
 
 enum class ChangesScope(val label: String, val about: String) {
     Working("Working tree", "Since the last commit, staged or not"),

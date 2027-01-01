@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -124,7 +123,7 @@ fun ChangesPane(model: AppModel, git: GitModel, device: String, turn: Any?, onNo
     }
 
     discarding?.let { list ->
-        AlertDialog(
+        DeskDialog(
             onDismissRequest = { discarding = null },
             title = { Text(list.singleOrNull()?.let { "Discard the changes to ${it.name}?" } ?: "Discard changes to ${counted(list.size, "file")}?") },
             text = { Text("They go back to the last commit, and a new file is deleted. This can't be undone.") },

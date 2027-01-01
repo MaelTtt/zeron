@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import sh.zeron.android.design.ZIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -77,7 +75,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -111,7 +108,7 @@ fun SessionScreen(
     sendOnOpen: String? = null,
     onOpenAccounts: (AccountsTarget, signIn: Boolean) -> Unit = { _, _ -> },
     onOpenBilling: () -> Unit = {},
-    onShowCompanions: ((CompanionSection?) -> Unit)? = null,
+    sideWorkAsked: Int = 0,
 ) {
     val client by model.client.collectAsState()
     val core = client ?: return
@@ -206,8 +203,8 @@ fun SessionScreen(
     var nudges by remember { mutableIntStateOf(0) }
     LaunchedEffect(isCloud) { if (isCloud && model.cloud.info == null) model.cloud.refresh() }
     val companions = rememberCompanions(model, chatId, includeSideChats = parentId == null)
-    var companionsSheet by remember { mutableStateOf<CompanionSection?>(null) }
-    var showCompanions by remember { mutableStateOf(false) }
+    var picked by androidx.compose.runtime.saveable.rememberSaveable(chatId) { mutableStateOf(ChatTab.Chat) }
+    var forking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current
     fun newSideChat() {
@@ -215,7 +212,9 @@ fun SessionScreen(
         onOpenSideChat(id)
     }
     fun fork() {
-        model.toast("Forking…")
+        if (forking) return
+        forking = true
+        if (parentId != null) model.toast("Forking…")
         scope.launch {
             try {
                 val id = model.forkSideChat(chatId)
@@ -223,15 +222,23 @@ fun SessionScreen(
                 onOpenSideChat(id)
             } catch (e: Exception) {
                 model.toast(forkError(e))
+            } finally {
+                forking = false
             }
         }
     }
-    fun openTerminal() = onOpenTerminal(chatId, model.terminals.tabs(chatId).firstOrNull { it.isLive }?.ref?.id)
+    fun sideWork() = when {
+        companions.agents.isNotEmpty() -> ChatTab.Agents
+        parentId == null -> ChatTab.SideChats
+        else -> ChatTab.Terminals
+    }
+    val askedBefore = remember(chatId) { sideWorkAsked }
+    LaunchedEffect(sideWorkAsked) { if (sideWorkAsked != askedBefore) picked = if (picked == ChatTab.Chat) sideWork() else ChatTab.Chat }
     LaunchedEffect(chatId) {
         val which = openCompanion ?: return@LaunchedEffect
         delay(800)
         when {
-            which == "companions" -> onShowCompanions?.invoke(null) ?: run { showCompanions = true }
+            which == "companions" -> picked = sideWork()
             which == "terminal" -> onOpenTerminal(chatId, null)
             which.startsWith("side-chat:") -> onOpenSideChat(which.removePrefix("side-chat:"))
             which.startsWith("subagent:") -> {
@@ -253,51 +260,33 @@ fun SessionScreen(
     val git = remember(core, chatId, row?.project != null || row?.branch != null) {
         if (row?.project != null || row?.branch != null) model.git(chatId) else null
     }
-    var gitTab by androidx.compose.runtime.saveable.rememberSaveable(chatId) { mutableStateOf<GitTab?>(null) }
     val running = row?.indicator == uniffi.zeron_core.ChatIndicator.WORKING
     LaunchedEffect(git, running) { git?.peek() }
-    LaunchedEffect(chatId) { GitTab.entries.firstOrNull { it.name.equals(openCompanion, ignoreCase = true) }?.let { gitTab = it } }
-    androidx.activity.compose.BackHandler(gitTab != null) { gitTab = null }
+    LaunchedEffect(chatId) { ChatTab.entries.firstOrNull { it.name.equals(openCompanion, ignoreCase = true) }?.let { picked = it } }
+    val tabs = chatTabs(git = git != null, agents = companions.agents.isNotEmpty(), sideChats = parentId == null)
+    val tab = picked.takeIf { it in tabs } ?: ChatTab.Chat
+    androidx.activity.compose.BackHandler(tab != ChatTab.Chat) { picked = ChatTab.Chat }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FlatIconButton(ZIcons.Back, "Back", onBack)
-                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Text(headerTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Desk.title.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
-                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Desk.detail, color = Desk.quiet)
-                }
+            DeskHeader(headerTitle, subtitle, onBack) {
                 if (sh.zeron.android.voice.rememberVoiceVisible(model.voice)) {
                     sh.zeron.android.voice.VoiceHeaderButton(model.voice, onOpenStage = onOpenVoice, onOpenSettings = onVoiceSettings, size = 40.dp, container = Color.Transparent)
                 }
                 BellButton(model, chatId)
-                androidx.compose.material3.BadgedBox(
-                    badge = {
-                        if (companions.askingAgents > 0) {
-                            androidx.compose.material3.Badge(containerColor = warningColor(), contentColor = MaterialTheme.colorScheme.surface) { Text("${companions.askingAgents}") }
-                        } else if (companions.runningAgents > 0) {
-                            androidx.compose.material3.Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("${companions.runningAgents}") }
-                        }
-                    },
-                ) {
-                    FlatIconButton(ZIcons.Companions, "Agents, side chats and terminals", { onShowCompanions?.invoke(null) ?: run { showCompanions = true } })
-                }
                 Box {
                     FlatIconButton(ZIcons.More, "More", { overflow = true })
                     GroupedActionMenu(
                         overflow,
                         { overflow = false },
                         listOf(
-                            listOf(
-                                MenuAction("New side chat", ZIcons.SideChats) { newSideChat() },
-                                MenuAction("Fork into side chat", ZIcons.Fork) { fork() },
-                                MenuAction("Terminal", ZIcons.Terminal) { openTerminal() },
-                            ),
+                            if (ChatTab.SideChats in tabs) {
+                                emptyList()
+                            } else {
+                                listOf(
+                                    MenuAction("New side chat", ZIcons.SideChats) { newSideChat() },
+                                    MenuAction("Fork into side chat", ZIcons.Fork) { fork() },
+                                )
+                            },
                             listOfNotNull(
                                 row?.let { r -> MenuAction(if (r.pinned) "Unpin" else "Pin", ZIcons.Pin) { model.setPinned(chatId, !r.pinned) } },
                                 MenuAction("Copy transcript", ZIcons.Copy) { transcript.frame?.let { clipboard.setText(AnnotatedString(it.plainText())) } },
@@ -313,27 +302,29 @@ fun SessionScreen(
                     )
                 }
             }
-            if (git != null) {
-                DeskTabs(
-                    listOf(
-                        DeskTabItem("Chat", ZIcons.Chat, gitTab == null) { gitTab = null },
-                        DeskTabItem("Changes", ZIcons.Diff, gitTab == GitTab.Changes, git.status?.files?.size ?: 0) { gitTab = GitTab.Changes },
-                        DeskTabItem("History", ZIcons.Commit, gitTab == GitTab.History) { gitTab = GitTab.History },
-                    ),
-                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
-                )
-            }
+            ChatTabStrip(tabs, tab, git?.status?.files?.size ?: 0, companions, { picked = it }, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp))
             DeskRule()
         }
         val device = row?.deviceName ?: "its computer"
-        if (git != null && gitTab != null) {
+        if (tab != ChatTab.Chat) {
             val pane = Modifier.weight(1f).fillMaxWidth()
-            when (gitTab) {
-                GitTab.Changes -> ChangesPane(model, git, device, running, onNoted = {
-                    gitTab = null
-                    if (composer.openInput != null) model.toast("Your note is in the message box, under this question")
-                }, modifier = pane)
-                else -> HistoryPane(model, git, device, pane)
+            when (tab) {
+                ChatTab.Changes -> git?.let {
+                    ChangesPane(model, it, device, running, onNoted = {
+                        picked = ChatTab.Chat
+                        if (composer.openInput != null) model.toast("Your note is in the message box, under this question")
+                    }, modifier = pane)
+                }
+                ChatTab.History -> git?.let { HistoryPane(model, it, device, pane) }
+                ChatTab.Agents -> AgentsPane(
+                    model,
+                    companions,
+                    onOpenSubagent = { a -> a.docId?.let { onOpenSubagent(chatId, it, a.title, a.state == uniffi.zeron_core.SubagentState.RUNNING) } },
+                    onOpenChat = onOpenSideChat,
+                    modifier = pane,
+                )
+                ChatTab.SideChats -> SideChatsPane(model, companions, forking, ::newSideChat, ::fork, onOpenSideChat, pane)
+                else -> TerminalsPane(model, companions, { onOpenTerminal(chatId, it?.ref?.id ?: newTerminal()) }, pane)
             }
         } else Box(Modifier.weight(1f).fillMaxWidth()) {
             val density = LocalDensity.current
@@ -381,9 +372,8 @@ fun SessionScreen(
                 androidx.compose.animation.AnimatedVisibility(cloudOutOfCredits) {
                     CloudCreditsNotice(nudges, onAddCredits = onOpenBilling)
                 }
-                Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Banner(composer, connectivity?.state, onRetry = { runCatching { handle.retryDelivery() } }, cloud = if (isCloud) model.cloud else null, chatId = chatId, deviceId = row?.deviceId) }
-                    CompanionStrip(companions, onTap = { section -> onShowCompanions?.invoke(section) ?: run { companionsSheet = section; showCompanions = true } }, modifier = if (companions.isEmpty) Modifier else Modifier.padding(vertical = 6.dp))
+                Box(Modifier.fillMaxWidth().padding(end = 16.dp)) {
+                    Banner(composer, connectivity?.state, onRetry = { runCatching { handle.retryDelivery() } }, cloud = if (isCloud) model.cloud else null, chatId = chatId, deviceId = row?.deviceId)
                 }
                 val input = composer.openInput
                 if (input != null) {
@@ -400,25 +390,9 @@ fun SessionScreen(
 
     viewing?.let { ImageViewer(it) { viewing = null } }
 
-    if (showCompanions) {
-        CompanionsSheet(
-            model,
-            chatId,
-            title = if (parentId != null) childHeading(row) else composer.title,
-            initialSection = companionsSheet,
-            onDismiss = {
-                showCompanions = false
-                companionsSheet = null
-            },
-            onOpenSubagent = { a -> a.docId?.let { onOpenSubagent(chatId, it, a.title, a.state == uniffi.zeron_core.SubagentState.RUNNING) } },
-            onOpenSideChat = onOpenSideChat,
-            onOpenTerminal = { tab -> onOpenTerminal(chatId, tab?.ref?.id) },
-        )
-    }
-
     if (confirmDelete) {
         val name = row?.takeIf { it.hasTitle }?.title ?: "New session"
-        androidx.compose.material3.AlertDialog(
+        DeskDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { ZIcon(ZIcons.Delete, null) },
             title = { Text("Delete session?") },
@@ -440,17 +414,16 @@ fun SessionScreen(
     }
 
     sheet?.let { s ->
-        ModalBottomSheet(onDismissRequest = { sheet = null }) {
-            Text(s.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp))
+        DeskSheet(s.title, onDismiss = { sheet = null }) {
             SelectionContainer {
                 Text(
                     s.text,
                     fontFamily = if (s.mono) GeistMono else Geist,
-                    style = if (s.mono) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge,
+                    style = if (s.mono) MaterialTheme.typography.bodySmall else Desk.title,
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
+                        .padding(16.dp),
                 )
             }
         }

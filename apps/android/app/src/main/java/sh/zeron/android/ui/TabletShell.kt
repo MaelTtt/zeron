@@ -11,19 +11,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -34,13 +28,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import sh.zeron.android.core.AppModel
-import uniffi.zeron_core.SubagentState
 
 sealed interface InspectorPage {
-    data class Companions(val section: CompanionSection?) : InspectorPage
     data class Terminal(val terminalId: String?, val chat: String? = null) : InspectorPage
     data class Subagent(val parent: String, val doc: String, val title: String, val running: Boolean) : InspectorPage
     data class SideChat(val id: String) : InspectorPage
@@ -60,11 +51,12 @@ class TabletShellState {
     val inspector = mutableStateListOf<InspectorPage>()
     val inspectorShown: Boolean get() = inspectorChat != null && inspector.isNotEmpty()
 
+    /** Bumped to have the selected chat turn to its agents and side chats, or back. */
+    var sideWorkAsked by mutableIntStateOf(0)
+
     fun select(id: String?) {
         selected = id
-        if (inspectorShown && inspectorChat != id) {
-            if (id == null) hideInspector() else show(id, listOf(InspectorPage.Companions(null)))
-        }
+        if (inspectorChat != id) hideInspector()
     }
 
     fun newSession() {
@@ -72,13 +64,15 @@ class TabletShellState {
         draftToken++
     }
 
-    fun toggleCompanions(chatId: String, section: CompanionSection?) {
-        if (inspectorShown && inspectorChat == chatId && inspector.size == 1 && section == null) return hideInspector()
-        show(chatId, listOf(InspectorPage.Companions(section)))
+    /** Opened from the chat itself, a page takes the place of whatever was beside it. */
+    fun show(chatId: String, page: InspectorPage) {
+        inspectorChat = chatId
+        if (inspector.singleOrNull() == page) return
+        inspector.clear()
+        inspector.add(page)
     }
 
-    fun push(chatId: String, page: InspectorPage) {
-        if (inspectorChat != chatId || inspector.isEmpty()) show(chatId, listOf(InspectorPage.Companions(null)))
+    fun push(page: InspectorPage) {
         inspector.add(page)
     }
 
@@ -89,12 +83,6 @@ class TabletShellState {
     fun hideInspector() {
         inspector.clear()
         inspectorChat = null
-    }
-
-    private fun show(chatId: String, pages: List<InspectorPage>) {
-        inspectorChat = chatId
-        inspector.clear()
-        inspector.addAll(pages)
     }
 }
 
@@ -110,7 +98,6 @@ fun TabletShell(
     page: @Composable (chatId: String, page: InspectorPage) -> Unit,
 ) {
     val sidebarShown = shell.sidebar && !(shell.inspectorShown && !roomy)
-    androidx.activity.compose.BackHandler(shell.inspectorShown) { shell.pop() }
     androidx.activity.compose.BackHandler(!shell.inspectorShown && shell.searching) { shell.searching = false }
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedVisibility(sidebarShown, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
@@ -132,6 +119,8 @@ fun TabletShell(
             enter = expandHorizontally() + fadeIn(),
             exit = shrinkHorizontally() + fadeOut(),
         ) {
+            // Registered as the pane opens, so Back closes it before it leaves the chat's own tab.
+            androidx.activity.compose.BackHandler(shell.inspectorShown) { shell.pop() }
             Row(Modifier.fillMaxHeight()) {
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Box(Modifier.width(400.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -158,32 +147,6 @@ fun TabletShell(
 @Composable
 fun InspectorPageContent(model: AppModel, shell: TabletShellState, chatId: String, page: InspectorPage) {
     when (page) {
-        is InspectorPage.Companions -> Column(Modifier.fillMaxSize()) {
-            val c = rememberCompanions(model, chatId)
-            val title = model.row(chatId)?.let { if (it.parentChatId != null) childHeading(it) else it.title } ?: "Session"
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    CompanionsSubtitle(c)
-                }
-                TonalCircleButton(sh.zeron.android.design.ZIcons.Close, "Close", onClick = shell::hideInspector, size = 44.dp, container = MaterialTheme.colorScheme.surfaceContainerHighest)
-            }
-            Spacer(Modifier.size(8.dp))
-            CompanionsContent(
-                model,
-                chatId,
-                title,
-                page.section,
-                dismissThen = { it() },
-                onOpenSubagent = { a ->
-                    a.docId?.let { doc -> shell.push(chatId, InspectorPage.Subagent(chatId, doc, a.title, a.state == SubagentState.RUNNING)) }
-                },
-                onOpenSideChat = { id -> shell.push(chatId, InspectorPage.SideChat(id)) },
-                onOpenTerminal = { tab -> shell.push(chatId, InspectorPage.Terminal(tab?.ref?.id)) },
-                showTitle = false,
-                modifier = Modifier.weight(1f),
-            )
-        }
         is InspectorPage.Terminal -> TerminalScreen(model, page.chat ?: chatId, terminalId = page.terminalId, onBack = shell::pop, raiseKeyboard = false)
         is InspectorPage.Subagent -> SubagentScreen(
             model,
@@ -192,16 +155,16 @@ fun InspectorPageContent(model: AppModel, shell: TabletShellState, chatId: Strin
             title = page.title,
             running = page.running,
             onBack = shell::pop,
-            onOpenSubagent = { parent, doc, title, running -> shell.push(chatId, InspectorPage.Subagent(parent, doc, title, running)) },
+            onOpenSubagent = { parent, doc, title, running -> shell.push(InspectorPage.Subagent(parent, doc, title, running)) },
         )
         is InspectorPage.SideChat -> SessionScreen(
             model,
             page.id,
             onBack = shell::pop,
-            onOpenSideChat = { id -> shell.push(chatId, InspectorPage.SideChat(id)) },
+            onOpenSideChat = { id -> shell.push(InspectorPage.SideChat(id)) },
             onOpenChat = shell::select,
-            onOpenTerminal = { chat, terminal -> shell.push(chatId, InspectorPage.Terminal(terminal, chat)) },
-            onOpenSubagent = { parent, doc, title, running -> shell.push(chatId, InspectorPage.Subagent(parent, doc, title, running)) },
+            onOpenTerminal = { chat, terminal -> shell.push(InspectorPage.Terminal(terminal, chat)) },
+            onOpenSubagent = { parent, doc, title, running -> shell.push(InspectorPage.Subagent(parent, doc, title, running)) },
         )
     }
 }

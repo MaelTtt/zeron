@@ -264,7 +264,7 @@ fun SettingsScreen(
     StatusBarScrim(list)
     }
     if (confirmSignOut) {
-        androidx.compose.material3.AlertDialog(
+        DeskDialog(
             onDismissRequest = { confirmSignOut = false },
             icon = { ZIcon(ZIcons.Logout, null) },
             title = { Text(if (model.selfHosted) "Unlink this phone?" else "Sign out?") },

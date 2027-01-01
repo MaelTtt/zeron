@@ -2,11 +2,9 @@ package sh.zeron.android.ui
 
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,15 +32,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -59,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInParent
@@ -68,13 +59,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -157,53 +147,23 @@ fun ModelPickerSheet(
     val longest = tabs.indices.maxOfOrNull { ix ->
         val list = rows[tabs[ix].harness]
         val notice = if ((tabs[ix].footer ?: if (ix == start) note else null) != null) 72 else 0
-        val search = if ((list?.size ?: 0) > SEARCH_THRESHOLD) 64 else 0
-        (list?.size ?: 4).coerceAtMost(14) * 66 + notice + search + 24
+        val search = if ((list?.size ?: 0) > SEARCH_THRESHOLD) 48 else 0
+        (list?.size ?: 4).coerceAtMost(14) * 54 + notice + search + 24
     } ?: 300
-    val pagerHeight by animateDpAsState(longest.dp.coerceIn(260.dp, screen * 0.66f), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "fit")
+    val pagerHeight by animateDpAsState(longest.dp.coerceIn(200.dp, screen * 0.66f), MaterialTheme.motionScheme.defaultSpatialSpec(), label = "fit")
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).semantics { contentDescription = "Model, $host" }) {
-                Text("Model", style = MaterialTheme.typography.headlineSmallEmphasized)
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val only = tabs.singleOrNull()
-                    if (only != null) {
-                        HarnessMark(only.harness, 14.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        ZIcon(hostIcon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (only != null) "${only.label} · $host" else host,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            TonalCircleButton(ZIcons.Close, "Close", onClick = {
-                scope.launch {
-                    sheet.hide()
-                    onDismiss()
-                }
-            }, size = 40.dp, container = MaterialTheme.colorScheme.surfaceContainerHighest)
-        }
+    val only = tabs.singleOrNull()
+    DeskSheet("Model", onDismiss, detail = if (only != null) "${only.label} · $host" else host, sheet = sheet) {
         if (tabs.size > 1) {
             ProviderSwitcher(
                 tabs,
                 pager,
                 onSelect = { ix -> scope.launch { pager.animateScrollToPage(ix, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 380f)) } },
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             )
+            DeskRule()
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         HorizontalPager(pager, modifier = Modifier.fillMaxWidth().height(pagerHeight), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { ix ->
             val tab = tabs[ix]
             ProviderPage(
@@ -232,20 +192,7 @@ private fun ProviderPage(
     }
     Column(Modifier.fillMaxSize()) {
         if ((rows?.size ?: 0) > SEARCH_THRESHOLD) {
-            OutlinedTextField(
-                query,
-                { query = it },
-                placeholder = { Text("Search ${tab.label} models") },
-                leadingIcon = { ZIcon(ZIcons.Search, null, Modifier.size(20.dp)) },
-                singleLine = true,
-                shape = CircleShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedBorderColor = Color.Transparent,
-                ),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-            )
+            DeskField(query, { query = it }, "Search ${tab.label} models", Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 6.dp), icon = ZIcons.Search)
         }
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         LaunchedEffect(rows != null) {
@@ -254,8 +201,8 @@ private fun ProviderPage(
         }
         LazyColumn(
             state = list,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             notice?.let { text -> item("notice") { Notice(text) } }
@@ -264,70 +211,26 @@ private fun ProviderPage(
                 visible.isEmpty() -> item("empty") {
                     Text(
                         if (query.isEmpty()) "No models available" else "No matches",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.outline,
+                        style = Desk.title,
+                        color = Desk.quiet,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = 40.dp).padding(horizontal = 24.dp),
                     )
                 }
                 else -> items(visible, key = { it.id }) { row ->
-                    ModelRow(row, tab.harness == current.first && row.id == current.second) { onPick(row) }
+                    DeskItem(row.label, { onPick(row) }, detail = row.detail, detailLines = 2, chosen = tab.harness == current.first && row.id == current.second)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ModelRow(row: ModelPickerRow, current: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scheme = MaterialTheme.colorScheme
-    val plate by animateColorAsState(
-        when {
-            current -> scheme.primary.copy(alpha = 0.14f)
-            pressed -> scheme.onSurface.copy(alpha = 0.08f)
-            else -> Color.Transparent
-        },
-        MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "plate",
-    )
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "press")
-    val check by animateFloatAsState(if (current) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "check")
-    Surface(
-        onClick = onClick,
-        interactionSource = interaction,
-        shape = RoundedCornerShape(18.dp),
-        color = plate,
-        modifier = Modifier
-            .fillMaxWidth()
-            .scale(scale)
-            .semantics {
-                role = Role.RadioButton
-                selected = current
-            },
-    ) {
-        Row(Modifier.padding(start = 14.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(row.label, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-                row.detail?.takeIf { it.isNotEmpty() }?.let {
-                    Spacer(Modifier.height(3.dp))
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            ZIcon(ZIcons.Check, null, Modifier.size(20.dp).alpha(check), tint = scheme.primary)
         }
     }
 }
 
 @Composable
 private fun Notice(text: String) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-            ZIcon(ZIcons.Info, null, Modifier.size(16.dp).offset(y = 1.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp)) {
+        ZIcon(ZIcons.Info, null, Modifier.size(14.dp).offset(y = 1.dp), tint = Desk.quiet)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = Desk.detail, color = Desk.soft)
     }
 }
 
@@ -357,9 +260,7 @@ private fun ProviderSwitcher(tabs: List<ModelPickerTab>, pager: PagerState, onSe
     Box(
         modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .height(36.dp),
     ) {
         Box(Modifier.fillMaxHeight().then(if (equal) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll))) {
             val lower = position.toInt().coerceIn(0, tabs.lastIndex)
@@ -373,11 +274,10 @@ private fun ProviderSwitcher(tabs: List<ModelPickerTab>, pager: PagerState, onSe
                 Box(
                     Modifier
                         .offset { IntOffset(left.roundToInt(), 0) }
-                        .padding(vertical = 4.dp)
                         .width(with(density) { width.toDp() })
                         .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceBright),
+                        .clip(Desk.control)
+                        .background(Desk.selected),
                 )
             }
             Row(Modifier.fillMaxHeight().then(if (equal) Modifier.fillMaxWidth() else Modifier), verticalAlignment = Alignment.CenterVertically) {
@@ -387,15 +287,15 @@ private fun ProviderSwitcher(tabs: List<ModelPickerTab>, pager: PagerState, onSe
                     Row(
                         Modifier
                             .then(if (equal) Modifier.weight(1f) else Modifier)
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 1.dp)
                             .onGloballyPositioned { bounds[ix] = it.boundsInParent() }
-                            .clip(CircleShape)
+                            .clip(Desk.control)
                             .semantics {
                                 role = Role.Tab
                                 selected = ix == pager.currentPage
                             }
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(ix) }
-                            .padding(horizontal = if (equal) 8.dp else 14.dp)
+                            .padding(horizontal = if (equal) 8.dp else 11.dp)
                             .fillMaxHeight(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
@@ -404,7 +304,7 @@ private fun ProviderSwitcher(tabs: List<ModelPickerTab>, pager: PagerState, onSe
                         Spacer(Modifier.width(7.dp))
                         Text(
                             if (tab.label == "Claude Code") "Claude" else tab.label,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = Desk.title.copy(fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                             color = color,
                             maxLines = 1,
                         )

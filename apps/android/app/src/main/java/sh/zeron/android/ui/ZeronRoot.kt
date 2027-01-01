@@ -188,17 +188,17 @@ private fun MainNav(model: AppModel) {
             onBack = onBack,
             onOpenVoice = { nav.navigate(Routes.VOICE) { launchSingleTop = true } },
             onVoiceSettings = { nav.navigate(Routes.VOICE_SETTINGS) },
-            onOpenSideChat = { side -> if (beside) shell.push(id, InspectorPage.SideChat(side)) else nav.navigate(Routes.chat(side)) },
+            onOpenSideChat = { side -> if (beside) shell.show(id, InspectorPage.SideChat(side)) else nav.navigate(Routes.chat(side)) },
             onOpenChat = { chat -> if (beside) shell.select(chat) else nav.navigate(Routes.chat(chat)) },
-            onOpenTerminal = { chat, terminal -> if (beside) shell.push(chat, InspectorPage.Terminal(terminal)) else nav.navigate(Routes.terminal(chat, terminal)) },
+            onOpenTerminal = { chat, terminal -> if (beside) shell.show(chat, InspectorPage.Terminal(terminal)) else nav.navigate(Routes.terminal(chat, terminal)) },
             onOpenSubagent = { parent, doc, title, running ->
-                if (beside) shell.push(id, InspectorPage.Subagent(parent, doc, title, running)) else nav.navigate(Routes.subagent(parent, doc, title, running))
+                if (beside) shell.show(id, InspectorPage.Subagent(parent, doc, title, running)) else nav.navigate(Routes.subagent(parent, doc, title, running))
             },
             openCompanion = companionPending?.takeIf { id == launchChat }?.also { companionPending = null },
             sendOnOpen = sendPending?.takeIf { id == launchChat }?.also { sendPending = null },
             onOpenAccounts = { target, signIn -> nav.navigate(Routes.accounts(target.encode(), signIn)) },
             onOpenBilling = { if (wide) shell.settings = Routes.BILLING else nav.navigate(Routes.BILLING) },
-            onShowCompanions = if (beside) ({ section -> shell.toggleCompanions(id, section) }) else null,
+            sideWorkAsked = shell.sideWorkAsked,
         )
     }
 
@@ -212,9 +212,9 @@ private fun MainNav(model: AppModel) {
                 e.key == Key.B && wide -> true.also { shell.sidebar = !shell.sidebar }
                 e.key == Key.J && chat != null -> true.also {
                     val live = model.terminals.tabs(chat).firstOrNull { it.isLive }?.ref?.id
-                    if (wide) shell.push(chat, InspectorPage.Terminal(live)) else nav.navigate(Routes.terminal(chat, live))
+                    if (wide) shell.show(chat, InspectorPage.Terminal(live)) else nav.navigate(Routes.terminal(chat, live))
                 }
-                e.key == Key.Zero && e.isAltPressed && chat != null && wide -> true.also { shell.toggleCompanions(chat, null) }
+                e.key == Key.Zero && e.isAltPressed && chat != null -> true.also { shell.sideWorkAsked++ }
                 else -> false
             }
         },

@@ -3,7 +3,6 @@ package sh.zeron.android.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,7 +25,7 @@ fun PasteLinkDialog(onLink: (String) -> Unit, onDismiss: () -> Unit) {
     // Holds the workspace secret, so it isn't saved with the instance state.
     var text by remember { mutableStateOf("") }
     val valid = remember(text) { parseSelfHostLink(text) != null }
-    AlertDialog(
+    DeskDialog(
         onDismissRequest = onDismiss,
         icon = { ZIcon(ZIcons.Server, null) },
         title = { Text("Use my own server") },
@@ -59,7 +58,7 @@ fun ConfirmLinkDialog(model: AppModel) {
     val client by model.client.collectAsState()
     val pending = link ?: return
     RequestLocalNetworkOnce(model, wanted = true)
-    AlertDialog(
+    DeskDialog(
         onDismissRequest = { if (!busy) model.dismissLink() },
         icon = { ZIcon(ZIcons.Server, null) },
         title = { Text("Connect to this server?") },

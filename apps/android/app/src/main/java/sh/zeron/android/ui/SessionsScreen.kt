@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -36,14 +37,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -540,7 +538,7 @@ fun TextPromptDialog(title: String, current: String, confirm: String, icon: Int,
     var text by remember { mutableStateOf(current) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
-    AlertDialog(
+    DeskDialog(
         onDismissRequest = onDismiss,
         icon = { ZIcon(icon, null) },
         title = { Text(title) },
@@ -548,7 +546,8 @@ fun TextPromptDialog(title: String, current: String, confirm: String, icon: Int,
             OutlinedTextField(
                 text, { text = it },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = Desk.control,
+                textStyle = Desk.title,
                 modifier = Modifier.focusRequester(focus),
             )
         },
@@ -562,28 +561,16 @@ fun TextPromptDialog(title: String, current: String, confirm: String, icon: Int,
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReorderPinsSheet(model: AppModel, pinned: List<SessionRow>, onDismiss: () -> Unit) {
-    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Text("Reorder pinned", style = MaterialTheme.typography.headlineSmallEmphasized, modifier = Modifier.padding(start = 24.dp, bottom = 16.dp))
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+    DeskSheet("Reorder pinned", onDismiss) {
+        LazyColumn(contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 16.dp)) {
             itemsIndexed(pinned, key = { _, r -> r.id }) { i, row ->
-                SegmentedListItem(
-                    onClick = {},
-                    shapes = segmentedShapes(i, pinned.size),
-                    colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
-                    leadingContent = { HarnessTile(row) },
-                    trailingContent = {
-                        Row {
-                            IconButton(onClick = { model.movePin(row.id, pinned.getOrNull(i - 2)?.id, pinned[i - 1].id) }, enabled = i > 0) {
-                                ZIcon(ZIcons.ChevronUp, "Move up", Modifier.size(20.dp))
-                            }
-                            IconButton(onClick = { model.movePin(row.id, pinned[i + 1].id, pinned.getOrNull(i + 2)?.id) }, enabled = i < pinned.size - 1) {
-                                ZIcon(ZIcons.ChevronDown, "Move down", Modifier.size(20.dp))
-                            }
-                        }
-                    },
-                    modifier = Modifier.animateItem().padding(bottom = ListItemDefaults.SegmentedGap),
-                ) { Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Row(Modifier.animateItem().fillMaxWidth().heightIn(min = 48.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HarnessMark(row.harness, 16.dp, tint = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.width(14.dp))
+                    Text(row.title, Modifier.weight(1f), style = Desk.title.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    FlatIconButton(ZIcons.ChevronUp, "Move ${row.title} up", { model.movePin(row.id, pinned.getOrNull(i - 2)?.id, pinned[i - 1].id) }, glyph = 17.dp, enabled = i > 0)
+                    FlatIconButton(ZIcons.ChevronDown, "Move ${row.title} down", { model.movePin(row.id, pinned[i + 1].id, pinned.getOrNull(i + 2)?.id) }, glyph = 17.dp, enabled = i < pinned.size - 1)
+                }
             }
         }
     }

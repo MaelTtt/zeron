@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -28,9 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -38,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -158,32 +153,24 @@ class MenuAction(
 fun ActionMenu(expanded: Boolean, onDismiss: () -> Unit, actions: List<MenuAction>) =
     GroupedActionMenu(expanded, onDismiss, listOf(actions))
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun GroupedActionMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<MenuAction>>, header: String? = null) {
     val shown = groups.filter { it.isNotEmpty() }
-    DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
+    DeskMenu(expanded, onDismiss) {
+        header?.let { DeskMenuLabel(it) }
         shown.forEachIndexed { g, actions ->
-            if (g > 0) androidx.compose.foundation.layout.Spacer(Modifier.size(MenuDefaults.GroupSpacing))
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(g, shown.size)) {
-                if (g == 0 && header != null) MenuDefaults.Label { Text(header, style = MaterialTheme.typography.labelMedium, maxLines = 2) }
-                actions.forEachIndexed { i, a ->
-                    val tint = if (a.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                    DropdownMenuItem(
-                        onClick = {
-                            onDismiss()
-                            a.onClick()
-                        },
-                        text = { Text(a.label, color = tint) },
-                        shape = MenuDefaults.itemShape(i, actions.size).shape,
-                        leadingIcon = { sh.zeron.android.design.ZIcon(a.icon, null, Modifier.size(20.dp), tint = tint) },
-                        trailingIcon = if (a.checked == true) {
-                            { sh.zeron.android.design.ZIcon(sh.zeron.android.design.ZIcons.Check, "On", Modifier.size(20.dp), tint = tint) }
-                        } else {
-                            null
-                        },
-                    )
-                }
+            if (g > 0) DeskMenuRule()
+            for (a in actions) {
+                val danger = MaterialTheme.colorScheme.error
+                DeskMenuRow(
+                    a.label,
+                    {
+                        onDismiss()
+                        a.onClick()
+                    },
+                    ticked = a.checked == true,
+                    tint = if (a.destructive) danger else MaterialTheme.colorScheme.onSurface,
+                ) { sh.zeron.android.design.ZIcon(a.icon, null, Modifier.size(17.dp), tint = if (a.destructive) danger else Desk.soft) }
             }
         }
     }
