@@ -41,8 +41,9 @@ impl Channel {
     pub fn base(self, stable: &str) -> String {
         let stable = stable.trim_end_matches('/');
         match self {
-            Self::Stable => stable.to_owned(),
-            Self::Beta => format!("{stable}/beta"),
+            // GitHub's releases have no second feed, so Beta follows the same one.
+            Self::Beta if stable != crate::FORK_FEED => format!("{stable}/beta"),
+            _ => stable.to_owned(),
         }
     }
 }

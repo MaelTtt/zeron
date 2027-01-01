@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
 
-BASE="${ZERON_BASE_URL:-https://zeron.sh}"
+if [ -n "${ZERON_BASE_URL:-}" ]; then
+  RELEASES="$ZERON_BASE_URL/releases"
+else
+  RELEASES="https://github.com/MaelTtt/zeron/releases/latest/download"
+fi
 
 os="$(uname -s)"
 arch="$(uname -m)"
@@ -9,7 +13,7 @@ case "$os" in
   Linux) plat=linux ;;
   Darwin)
     echo "zeron install: on macOS, download the desktop app instead:" >&2
-    echo "  $BASE/releases/latest.txt → $BASE/releases/zeron-<version>-macos-arm64.dmg" >&2
+    echo "  $RELEASES/latest.txt → $RELEASES/zeron-<version>-macos-arm64.dmg" >&2
     exit 1
     ;;
   *)
@@ -26,7 +30,7 @@ case "$arch" in
     ;;
 esac
 
-ver="$(curl -fsSL "$BASE/releases/latest.txt" | tr -d '[:space:]')"
+ver="$(curl -fsSL "$RELEASES/latest.txt" | tr -d '[:space:]')"
 case "$ver" in
   "" | -* | .* | *[!A-Za-z0-9._+-]*)
     echo "zeron install: could not resolve valid latest version '$ver'" >&2
@@ -159,7 +163,7 @@ fi
 
 tmp="$(mktemp -d)"
 echo "downloading zeron $ver ($plat-$arch)…"
-curl -fSL --progress-bar "$BASE/releases/$file" -o "$tmp/$file"
+curl -fSL --progress-bar "$RELEASES/$file" -o "$tmp/$file"
 
 mkdir -p "$app_root" "$releases_root"
 exec 9>"$data_root/.install.lock"

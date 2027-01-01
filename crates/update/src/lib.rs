@@ -416,9 +416,13 @@ fn validate_release_override(value: &str) -> anyhow::Result<String> {
     Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
-pub const RELEASES_PAGE: &str = "https://github.com/zeronsh/zeron/releases";
+pub const RELEASES_PAGE: &str = "https://github.com/MaelTtt/zeron/releases";
 
-pub const LATEST_RELEASE_PAGE: &str = "https://github.com/zeronsh/zeron/releases/latest";
+pub const LATEST_RELEASE_PAGE: &str = "https://github.com/MaelTtt/zeron/releases/latest";
+
+/// The fork's own releases, whichever server syncs the chats: zeron.sh's feed
+/// would replace this build with upstream's.
+pub const FORK_FEED: &str = "https://github.com/MaelTtt/zeron/releases/latest/download";
 
 fn release_base(edge_url: &str) -> anyhow::Result<String> {
     if let Ok(url) = std::env::var("ZERON_RELEASES_URL")
@@ -430,7 +434,10 @@ fn release_base(edge_url: &str) -> anyhow::Result<String> {
     if let Some(url) = windows::release_url()? {
         return Ok(url.trim_end_matches('/').to_owned());
     }
-    Ok(format!("{}/releases", edge_url.trim_end_matches('/')))
+    if cfg!(debug_assertions) && edge_url.starts_with("http://127.0.0.1:") {
+        return Ok(format!("{}/releases", edge_url.trim_end_matches('/')));
+    }
+    Ok(FORK_FEED.to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -618,7 +625,8 @@ pub struct UpdateAbility {
     pub manual_command: Option<String>,
 }
 
-const LINUX_INSTALL_COMMAND: &str = "curl -fsSL https://zeron.sh/install.sh | sh";
+const LINUX_INSTALL_COMMAND: &str =
+    "curl -fsSL https://raw.githubusercontent.com/MaelTtt/zeron/main/edge/src/install.sh | sh";
 
 impl UpdateAbility {
     fn refused(
@@ -2884,9 +2892,7 @@ pub fn can_update_at_boot() -> bool {
 }
 
 fn auto_update_enabled() -> bool {
-    std::env::var("ZERON_AUTO_UPDATE")
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false)
+    desktop_auto_update_enabled()
 }
 
 pub fn desktop_auto_update_enabled() -> bool {

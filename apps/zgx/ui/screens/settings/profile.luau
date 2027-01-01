@@ -4,6 +4,7 @@ local host = require("@app/screens/settings/host")
 local ds = require("@ds")
 local api = require("@account/api")
 local auth = require("@account/auth")
+local selfhost = require("@account/selfhost")
 local sessions = require("@account/sessions")
 local CardActions = require("@ds/card_actions")
 local store = require("@app/screens/settings/store")
@@ -581,7 +582,9 @@ local function signed_out(narrow: () -> boolean): Node
 			ui.row {
 				w_full = true,
 				justify = "end",
+				gap = "$space.2",
 				pt = "$space.2",
+				ds.Button { ui.t("account.selfhost.open"), tone = "secondary", on_click = selfhost.ask },
 				ds.Button {
 					ui.t("settings.profile.signed_out.sign_in"),
 					on_click = function()
@@ -594,6 +597,50 @@ local function signed_out(narrow: () -> boolean): Node
 end
 
 local device_icon = require("@app/screens/settings/devices").icon
+
+local function devices_section(): Node
+	local devices = ui.computed(function(): { sessions.Device }
+		return sessions.computers(sessions.devices:get())
+	end)
+	return ds.Settings.Section {
+		title = ui.t("settings.profile.devices.label"),
+		ds.Settings.Each(devices, function(_d: sessions.Device, _i: number, d: State<sessions.Device>): Node
+			return ds.Settings.Row {
+				label = function()
+					return d:get().name
+				end,
+				description = function()
+					local p = d:get().platform
+					return if p == "macos" then "macOS" elseif p == "linux" then "Linux" elseif p == "windows" then "Windows" elseif p == "ios" then "iOS" elseif p == "android" then "Android" else p
+				end,
+				icon = device_icon(d:peek().platform),
+				badge = if d:peek().here then ds.Badge { ui.t("settings.profile.devices.this") } else nil,
+			}
+		end, {
+			key = function(d: sessions.Device): string
+				return d.id
+			end,
+		}),
+	}
+end
+
+local function self_hosted(): Node
+	return ds.Settings.Page {
+		title = ui.t("account.selfhost.linked"),
+		description = ui.t("account.selfhost.linked_description"),
+		devices_section(),
+		ds.Settings.Section {
+			ds.Settings.Group {
+				ds.Settings.Row {
+					label = ui.t("account.selfhost.unlink"),
+					description = ui.t("account.selfhost.unlink_description"),
+					danger = true,
+					on_click = selfhost.unlink,
+				},
+			},
+		},
+	}
+end
 
 local width = ui.state("settings_profile_w", 720)
 
@@ -620,9 +667,6 @@ function M.view(): Node
 	local function narrow(): boolean
 		return width:get() < TWO_COLUMNS
 	end
-	local devices = ui.computed(function(): { sessions.Device }
-		return sessions.computers(sessions.devices:get())
-	end)
 	return ui.column {
 		ref = room,
 		w_full = true,
@@ -630,7 +674,13 @@ function M.view(): Node
 		ui.show(function(): boolean
 			return auth.state:get() == "signed_out" or auth.state:get() == "waiting"
 		end, signed_out(narrow)),
-		ui.show(auth.signed_in, ds.Settings.Page {
+		ui.show(function(): boolean
+			return auth.signed_in:get() and selfhost.linked:get()
+		end, self_hosted()),
+		selfhost.dialog(),
+		ui.show(function(): boolean
+			return auth.signed_in:get() and not selfhost.linked:get()
+		end, ds.Settings.Page {
 				title = ui.t("settings.profile.title"),
 				description = function()
 					local o = store.org:get()
@@ -762,29 +812,7 @@ function M.view(): Node
 						},
 					}
 				),
-				search.anchor(
-					"devices",
-					ds.Settings.Section {
-						title = ui.t("settings.profile.devices.label"),
-						ds.Settings.Each(devices, function(_d: sessions.Device, _i: number, d: State<sessions.Device>): Node
-							return ds.Settings.Row {
-								label = function()
-									return d:get().name
-								end,
-								description = function()
-									local p = d:get().platform
-									return if p == "macos" then "macOS" elseif p == "linux" then "Linux" elseif p == "windows" then "Windows" elseif p == "ios" then "iOS" elseif p == "android" then "Android" else p
-								end,
-								icon = device_icon(d:peek().platform),
-								badge = if d:peek().here then ds.Badge { ui.t("settings.profile.devices.this") } else nil,
-							}
-						end, {
-							key = function(d: sessions.Device): string
-								return d.id
-							end,
-						}),
-					}
-				),
+				search.anchor("devices", devices_section()),
 				search.anchor("signing_keys", signing_keys.section()),
 				ui.column {
 					w_full = true,

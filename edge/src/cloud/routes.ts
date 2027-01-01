@@ -93,9 +93,9 @@ export const cloudAvailable = (env: CloudEnv): boolean =>
       (env.RUNNER_JWT_PRIVATE_KEY || env.AUTH_MODE === "dev")
   );
 
-export const cloudOffered = (env: Pick<Env, "CLOUD_ACCESS" | "AUTH_MODE">, auth: Pick<Verified, "userId" | "orgId">): boolean => {
+export const cloudOffered = (env: Pick<Env, "CLOUD_ACCESS" | "AUTH_MODE" | "SELFHOST_TOKEN">, auth: Pick<Verified, "userId" | "orgId">): boolean => {
   const access = env.CLOUD_ACCESS?.trim();
-  if (!access) return env.AUTH_MODE === "dev";
+  if (!access) return env.AUTH_MODE === "dev" && !env.SELFHOST_TOKEN;
   if (access === "everyone") return true;
   const listed = new Set(access.split(/[\s,]+/).filter(Boolean));
   return listed.has(auth.userId) || (auth.orgId !== undefined && listed.has(auth.orgId));

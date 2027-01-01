@@ -43,7 +43,7 @@ fn tokio() -> &'static tokio::runtime::Runtime {
     })
 }
 
-async fn on_tokio<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> Option<T> {
+pub(crate) async fn on_tokio<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> Option<T> {
     let (tx, mut rx) = zgx::task::latest();
     tokio().spawn(async move {
         tx.send(work.await);

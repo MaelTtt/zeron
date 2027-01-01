@@ -1,5 +1,6 @@
 local ds = require("@ds")
 local state = require("./state")
+local selfhost = require("@account/selfhost")
 local Onboarding = ds.Onboarding
 
 local M = {}
@@ -136,6 +137,10 @@ function M.screen(props: Props?): Node
 		gap = "$space.5",
 		ds.Text { TITLE, style = "display", heading = 1, wrap = true },
 		ui.column { w_full = true, gap = "$space.2", table.unpack(lines) },
+		ui.row {
+			pointer_events = "auto",
+			ds.Button { ui.t("account.selfhost.open"), tone = "secondary", size = "sm", on_click = selfhost.ask },
+		},
 		ui.text {
 			said,
 			absolute = true,
@@ -208,6 +213,7 @@ function M.screen(props: Props?): Node
 				words,
 			},
 		},
+		selfhost.dialog(),
 	}
 end
 

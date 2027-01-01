@@ -151,6 +151,18 @@ pub fn restart() -> anyhow::Result<()> {
     }
 }
 
+pub fn restart_if_running() -> bool {
+    if cfg!(target_os = "macos") {
+        launchd_service_target()
+            .is_ok_and(|target| run_quiet("launchctl", &["kickstart", "-k", &target]).is_ok())
+    } else if cfg!(target_os = "linux") {
+        run_quiet("systemctl", &["--user", "is-active", "--quiet", SYSTEMD_UNIT]).is_ok()
+            && run_quiet("systemctl", &["--user", "restart", SYSTEMD_UNIT]).is_ok()
+    } else {
+        false
+    }
+}
+
 pub fn status() -> anyhow::Result<()> {
     if cfg!(target_os = "macos") {
         let output = Command::new("launchctl")

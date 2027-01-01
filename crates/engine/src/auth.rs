@@ -293,6 +293,8 @@ impl std::fmt::Display for DeleteAccountError {
     }
 }
 
+pub const SELF_HOSTED_LABEL: &str = "Self-hosted";
+
 #[derive(Default)]
 struct SignInLifecycle {
     generation: u64,
@@ -319,13 +321,24 @@ impl Auth {
             None
         };
         let initial = match (&workos, &stored) {
-            (None, _) => AuthState::SignedIn {
-                user: AuthUser {
-                    id: config.dev_user_id.clone(),
-                    email: config.dev_user_id.clone(),
-                    name: None,
+            // `user@org` is a self-hosted server's secret, and clients show this state.
+            (None, _) => match config.dev_user_id.split_once('@') {
+                Some((user, org)) => AuthState::SignedIn {
+                    user: AuthUser {
+                        id: user.to_owned(),
+                        email: SELF_HOSTED_LABEL.to_owned(),
+                        name: None,
+                    },
+                    org_id: Some(org.to_owned()),
                 },
-                org_id: None,
+                None => AuthState::SignedIn {
+                    user: AuthUser {
+                        id: config.dev_user_id.clone(),
+                        email: config.dev_user_id.clone(),
+                        name: None,
+                    },
+                    org_id: None,
+                },
             },
             (Some(_), Some(session)) => state_for(session.user.clone(), session.org_id.clone()),
             (Some(_), None) => AuthState::SignedOut,

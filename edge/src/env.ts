@@ -27,6 +27,8 @@ export interface Env {
   WORKOS_CLIENT_ID: string;
   /** "workos" (verify AuthKit JWTs) or "dev" (bearer == userId, never prod). */
   AUTH_MODE: string;
+  /** The one `user@org` bearer a self-hosted dev-mode server accepts. Unset ⇒ any. */
+  SELFHOST_TOKEN?: string;
   /** "1": ChatRoom also stores its head on every push. Set this and wait out
    * one bookkeeping flush (5 min) before rolling back past the release that
    * derives the head from the rows: older code reads the stored copy, and a

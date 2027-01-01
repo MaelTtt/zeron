@@ -5,7 +5,7 @@ use std::{
 };
 
 use serde_json::{Value as Json, json};
-use zgx_desktop::WindowContext;
+use zgx_desktop::{WindowContext, WindowFactory};
 use zgx_script::{ScriptHost, Shared, Value};
 
 use crate::engine::{self, rpc::Watch};
@@ -49,9 +49,18 @@ pub fn endpoint() -> Endpoint {
     endpoint_with(|key| std::env::var(key).ok().filter(|v: &String| !v.trim().is_empty()))
 }
 
+pub const SELF_HOSTED: &str = "selfhost";
+
+/// A self-hosted server has no sign-in, so no WorkOS client: the engine reads
+/// the token from the link itself.
+#[cfg(feature = "beta")]
+fn self_hosted(link: zeron_cli::selfhost::Link) -> Endpoint {
+    Endpoint { name: SELF_HOSTED, edge: link.edge, client: String::new(), port: PRODUCTION.port }
+}
+
 #[cfg(feature = "beta")]
 fn endpoint_with(_var: impl Fn(&str) -> Option<String>) -> Endpoint {
-    production()
+    zeron_cli::selfhost::load(&zeron_cli::paths::data_dir()).map_or_else(production, self_hosted)
 }
 
 #[cfg(not(feature = "beta"))]
@@ -230,6 +239,31 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
             Ok(Value::Nil)
         } }
     });
+    let windows = cx.windows.clone();
+    host.async_action("account.link", move |source| {
+        let windows = windows.clone();
+        let source = text(&source);
+        { let allowed = crate::plugins::preview::refuse("account.link"); async move { allowed?;
+            let dir = engine::data_dir().ok_or("Zeron isn't available here")?;
+            crate::about::on_tokio(async move {
+                zeron_cli::selfhost::link_to(&dir, &source, false).await.map(|_| ()).map_err(|error| format!("{error:#}"))
+            })
+            .await
+            .ok_or("failed")??;
+            restart(&windows).await;
+            Ok(Value::Nil)
+        } }
+    });
+    let windows = cx.windows.clone();
+    host.async_action("account.unlink", move |_| {
+        let windows = windows.clone();
+        { let allowed = crate::plugins::preview::refuse("account.unlink"); async move { allowed?;
+            let dir = engine::data_dir().ok_or("Zeron isn't available here")?;
+            zeron_cli::selfhost::forget(&dir).map_err(|error| error.to_string())?;
+            restart(&windows).await;
+            Ok(Value::Nil)
+        } }
+    });
     host.async_action("account.keeps_chats_local", move |_| async move {
         Ok(Value::Bool(engine::get().keeps_chats_local()))
     });
@@ -299,6 +333,19 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
     });
 }
 
+/// The engine and this window both settle on a server when they start.
+async fn restart(windows: &WindowFactory) {
+    if let Err(error) = engine::get().stop().await {
+        eprintln!("zeron-zgx: account: the engine didn't stop: {error}");
+    }
+    off_thread(zeron_cli::daemon::restart_if_running).await;
+    match std::env::current_exe() {
+        Ok(exe) => zeron_update::relaunch_after_exit(&exe, std::path::Path::new("")),
+        Err(error) => eprintln!("zeron-zgx: account: couldn't reopen Zeron: {error}"),
+    }
+    windows.quit();
+}
+
 pub(crate) fn signed_in() -> Option<(String, Option<String>)> {
     AUTH.with(|a| match &*a.session.borrow() {
         Session::SignedIn { user, org } => Some((user.id.clone(), org.clone())),
@@ -362,8 +409,9 @@ impl Auth {
             _ => "signed_out",
         };
         let user = match &*session {
+            // A self-hosted user id is half of the server's token.
             Session::SignedIn { user, .. } => Value::record([
-                ("id", Value::from(user.id.as_str())),
+                ("id", Value::from(if self.self_hosted() { SELF_HOSTED } else { user.id.as_str() })),
                 ("email", Value::from(user.email.as_str())),
                 ("first_name", user.first_name.as_deref().map_or(Value::Nil, Value::from)),
             ]),
@@ -389,6 +437,10 @@ impl Auth {
         for account in self.accounts.borrow().iter() {
             account.set(value.clone());
         }
+    }
+
+    fn self_hosted(&self) -> bool {
+        self.endpoint.name == SELF_HOSTED
     }
 
     fn signed_in(&self) -> bool {

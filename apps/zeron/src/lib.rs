@@ -21,7 +21,7 @@ static ALLOC: allocator::Allocator = allocator::Allocator;
 pub fn engine_config_from_env() -> zeron_engine::EngineConfig {
     #[cfg(target_os = "macos")]
     zeron_engine::heap::set_trim(allocator::trim);
-    let edge_token = std::env::var("ZERON_EDGE_TOKEN").ok();
+    let edge_token = zeron_cli::edge_token_from_env();
     zeron_engine::EngineConfig {
         data_dir: paths::data_dir(),
         edge_url: edge_url_from_env(),

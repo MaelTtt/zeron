@@ -3732,6 +3732,17 @@
         "failed": "Sign-in didn't finish. Try again."
       }
     },
+    "selfhost": {
+      "open": "Use my own server",
+      "title": "Use your own server",
+      "body": "No account needed. Enter the server as you'd reach it over SSH, or paste a link from `zeron pair`. Zeron then reopens.",
+      "field": "Server or link",
+      "confirm": "Link this computer",
+      "linked": "Your own server",
+      "linked_description": "Chats sync through your server. There's no Zeron account.",
+      "unlink": "Unlink this computer",
+      "unlink_description": "This computer stops syncing with your server. Zeron then reopens."
+    },
     "cloud": {
       "reach_not_changed": "Couldn't change what this Cloud chat reaches."
     }

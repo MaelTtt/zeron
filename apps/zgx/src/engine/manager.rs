@@ -97,7 +97,9 @@ impl Config {
         callback_port: u16,
     ) -> Result<Self, Refusal> {
         let production = crate::auth::production();
-        if (edge, client, callback_port) != (production.edge.as_str(), production.client.as_str(), production.port) {
+        // Only a self-hosted link has no sign-in client (`auth::endpoint`).
+        let self_hosted = client.is_empty();
+        if !self_hosted && (edge, client, callback_port) != (production.edge.as_str(), production.client.as_str(), production.port) {
             return Err(format!("{edge} isn't production's edge and sign-in"));
         }
         let port = zeron_cli::ipc_port_from(var("ZERON_IPC_PORT").as_deref());

@@ -2,11 +2,25 @@ pub const DEFAULT_EDGE_URL: &str = "https://edge.zeron.sh";
 
 pub const DEFAULT_WORKOS_CLIENT_ID: &str = "client_01KWD0EAKZKD50YCQJNYSRE4BY";
 
+fn var(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|s| !s.trim().is_empty())
+}
+
 pub fn edge_url_from_env() -> String {
-    std::env::var("ZERON_EDGE_URL")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
+    var("ZERON_EDGE_URL")
+        .or_else(|| crate::selfhost::load(&crate::paths::data_dir()).map(|link| link.edge))
         .unwrap_or_else(|| DEFAULT_EDGE_URL.into())
+}
+
+/// The linked server's token, unless `ZERON_EDGE_URL` points somewhere else:
+/// the token must never reach another server.
+pub fn edge_token_from_env() -> Option<String> {
+    var("ZERON_EDGE_TOKEN").or_else(|| {
+        let link = crate::selfhost::load(&crate::paths::data_dir())?;
+        var("ZERON_EDGE_URL")
+            .is_none_or(|edge| edge.trim().trim_end_matches('/') == link.edge)
+            .then_some(link.token)
+    })
 }
 
 pub fn workos_client_id_from_env(edge_token: &Option<String>) -> Option<String> {

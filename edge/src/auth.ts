@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { constantTimeEqualStrings } from "./admin-auth";
 import type { Env } from "./env";
 import { claimsRunnerIssuer, parseDevRunnerBearer, verifyRunnerJwt } from "./runner-token";
 
@@ -36,6 +37,8 @@ export const verifyToken = async (env: Env, token: string): Promise<Verified | u
     return runner && { ...runner, kind: "runner" };
   }
   if (env.AUTH_MODE === "dev") {
+    // Dev mode otherwise takes any identity a caller claims.
+    if (env.SELFHOST_TOKEN && !(await constantTimeEqualStrings(token, env.SELFHOST_TOKEN))) return undefined;
     if (token.startsWith("runner:")) {
       const runner = parseDevRunnerBearer(token);
       return runner && { ...runner, kind: "runner" };

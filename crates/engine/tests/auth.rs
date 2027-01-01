@@ -293,6 +293,20 @@ async fn dev_mode_is_signed_in_with_configured_bearer() {
 }
 
 #[tokio::test]
+async fn a_self_hosted_token_is_sent_but_not_shown() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut config = AuthConfig::new("http://127.0.0.1:1", dir.path());
+    config.dev_user_id = "me-s3cret@home".into();
+    let auth = Auth::new(config);
+    let AuthState::SignedIn { user, org_id } = auth.state() else {
+        panic!("signed in");
+    };
+    assert_eq!((user.email.as_str(), org_id.as_deref()), ("Self-hosted", Some("home")));
+    assert_eq!(auth.user_id(), Some(user.id));
+    assert_eq!(auth.access_token().await.as_deref(), Ok("me-s3cret@home"));
+}
+
+#[tokio::test]
 async fn a_fresh_ticket_is_used_before_the_sign_in_is_announced() {
     let edge = StubEdge::start().await;
     let dir = tempfile::tempdir().expect("tempdir");

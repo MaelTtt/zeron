@@ -2,6 +2,7 @@ import { exportJWK, generateKeyPair } from "jose";
 import { describe, expect, it } from "vitest";
 import { verifyToken } from "./auth";
 import type { Env } from "./env";
+import { cloudOffered } from "./cloud/routes";
 import { b64urlEncode, runnerTokenMessage, verifyEd25519 } from "./cloud/crypto";
 import { devRunnerBearer, mintRunnerToken, parseDevRunnerBearer } from "./runner-token";
 
@@ -47,6 +48,23 @@ describe("runner tokens", () => {
     expect(await verifyToken(devEnv, "runner:broken")).toBeUndefined();
     expect(await verifyToken(devEnv, "alice@org_1")).toEqual({ userId: "alice", orgId: "org_1", kind: "user" });
     expect(await verifyToken(baseEnv, "runner:user_1@org_1:cloud-abc")).toBeUndefined();
+  });
+});
+
+describe("a self-hosted token", () => {
+  const env = { ...baseEnv, AUTH_MODE: "dev", SELFHOST_TOKEN: "me-s3cret@home" } as Env;
+
+  it("is the only bearer accepted", async () => {
+    expect(await verifyToken(env, "me-s3cret@home")).toEqual({ userId: "me-s3cret", orgId: "home", kind: "user" });
+    for (const claimed of ["me@home", "me-s3cret", "me-s3cret@other", "runner:me-s3cret@home:cloud-abc"]) {
+      expect(await verifyToken(env, claimed)).toBeUndefined();
+    }
+  });
+
+  it("turns Cloud off", () => {
+    const me = { userId: "me-s3cret", orgId: "home" };
+    expect(cloudOffered(env, me)).toBe(false);
+    expect(cloudOffered({ AUTH_MODE: "dev" }, me)).toBe(true);
   });
 });
 

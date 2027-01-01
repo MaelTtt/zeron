@@ -2,13 +2,14 @@ pub mod daemon;
 mod env;
 pub mod logging;
 pub mod paths;
+pub mod selfhost;
 pub mod update_cli;
 
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 
 pub use env::{
-    DEFAULT_EDGE_URL, DEFAULT_IPC_PORT, DEFAULT_WORKOS_CLIENT_ID, edge_url_from_env, ipc_port_from,
-    ipc_port_from_env, workos_client_id_from_env,
+    DEFAULT_EDGE_URL, DEFAULT_IPC_PORT, DEFAULT_WORKOS_CLIENT_ID, edge_token_from_env,
+    edge_url_from_env, ipc_port_from, ipc_port_from_env, workos_client_id_from_env,
 };
 pub use logging::{
     ErrorLogRecord, RotatingLog, init_logging, long_running_setup, open_log_file,
@@ -49,6 +50,20 @@ enum Command {
     Login,
     #[command(about = "Remove the saved session and return to local-only on the next start.")]
     Logout,
+    #[command(
+        about = "Sync through your own server instead of an account: `zeron link user@host` reads the server's link over SSH."
+    )]
+    Link {
+        #[arg(value_name = "SSH_HOST|LINK", help = "The server as SSH knows it, or a zeron://link?… address.")]
+        source: String,
+    },
+    #[command(about = "Stop syncing through your own server.")]
+    Unlink,
+    #[command(about = "Show the QR code that links a phone to your own server.")]
+    Pair {
+        #[arg(long, help = "Print only the link.")]
+        url: bool,
+    },
     #[command(about = "Show workspace mode, optional auth, and engine status.")]
     Status,
     #[command(
@@ -522,6 +537,13 @@ pub fn run(version: &'static str, engines: Engines) -> Launch {
                 .map_err(anyhow::Error::from)
                 .and_then(|runtime| runtime.block_on(update_cli::update(&edge_url_from_env(), check))),
         ),
+        Some(Command::Link { source }) => Launch::Done(
+            tokio::runtime::Runtime::new()
+                .map_err(anyhow::Error::from)
+                .and_then(|runtime| runtime.block_on(selfhost::link(&paths::data_dir(), &source))),
+        ),
+        Some(Command::Unlink) => Launch::Done(selfhost::unlink(&paths::data_dir())),
+        Some(Command::Pair { url }) => Launch::Done(selfhost::pair(&paths::data_dir(), url)),
         Some(Command::UpdateWatchdog) => Launch::Done(zeron_update::transaction::run_watchdog()),
         Some(Command::Daemon { command }) => Launch::Done(match command {
             DaemonCommand::Install => daemon::install(&paths::data_dir()),
@@ -555,7 +577,12 @@ impl Command {
             | Self::DiscoverModels { .. } => true,
             #[cfg(target_os = "linux")]
             Self::Appshot => false,
-            Self::Update { .. } | Self::UpdateWatchdog | Self::Daemon { .. } => false,
+            Self::Link { .. }
+            | Self::Unlink
+            | Self::Pair { .. }
+            | Self::Update { .. }
+            | Self::UpdateWatchdog
+            | Self::Daemon { .. } => false,
         }
     }
 }
@@ -669,7 +696,13 @@ mod tests {
         ] {
             assert!(parse(args).unwrap().runs_engine(), "{args:?}");
         }
-        for args in [&["update", "--check"][..], &["daemon", "status"]] {
+        for args in [
+            &["update", "--check"][..],
+            &["daemon", "status"],
+            &["link", "me@host"],
+            &["unlink"],
+            &["pair", "--url"],
+        ] {
             assert!(!parse(args).unwrap().runs_engine(), "{args:?}");
         }
         assert!(parse(&[]).is_none());
