@@ -124,6 +124,7 @@ fn project_dirs(harness: HarnessId) -> &'static [&'static str] {
         HarnessId::Antigravity => &[".agents/skills", ".gemini/skills"],
         HarnessId::Codex => &[".agents/skills", ".codex/skills"],
         HarnessId::Muse => &[".agents/skills", ".codex/skills", ".claude/skills"],
+        HarnessId::Droid => &[".agents/skills", ".factory/skills"],
         HarnessId::Mock | HarnessId::Unrecognized(_) => &[],
         HarnessId::Registry(_) => &[".agents/skills"],
     }

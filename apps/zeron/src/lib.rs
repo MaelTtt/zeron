@@ -45,6 +45,7 @@ pub fn harness_from_env() -> zeron_engine::HarnessId {
         Ok("omp") => zeron_engine::HarnessId::Omp,
         Ok("antigravity") => zeron_engine::HarnessId::Antigravity,
         Ok("muse") => zeron_engine::HarnessId::Muse,
+        Ok("droid") => zeron_engine::HarnessId::Droid,
         _ => zeron_engine::HarnessId::ClaudeCode,
     }
 }

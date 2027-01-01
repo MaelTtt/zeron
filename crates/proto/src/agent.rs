@@ -93,6 +93,7 @@ pub enum HarnessId {
     Antigravity,
     Muse,
     Omp,
+    Droid,
     Mock,
     Registry(RegistryAgent),
     Unrecognized(UnrecognizedHarness),
@@ -123,6 +124,7 @@ impl<'de> Deserialize<'de> for HarnessId {
                     "antigravity",
                     "muse",
                     "omp",
+                    "droid",
                     "mock",
                     "acp.<registry id>",
                 ],
@@ -132,7 +134,7 @@ impl<'de> Deserialize<'de> for HarnessId {
 }
 
 impl HarnessId {
-    pub const ALL: [HarnessId; 13] = [
+    pub const ALL: [HarnessId; 14] = [
         HarnessId::ClaudeCode,
         HarnessId::Codex,
         HarnessId::Cursor,
@@ -145,6 +147,7 @@ impl HarnessId {
         HarnessId::Antigravity,
         HarnessId::Muse,
         HarnessId::Omp,
+        HarnessId::Droid,
         HarnessId::Mock,
     ];
 
@@ -162,6 +165,7 @@ impl HarnessId {
             HarnessId::Antigravity => "antigravity",
             HarnessId::Muse => "muse",
             HarnessId::Omp => "omp",
+            HarnessId::Droid => "droid",
             HarnessId::Mock => "mock",
             HarnessId::Registry(agent) => agent.slug(),
             HarnessId::Unrecognized(unknown) => unknown.slug(),
@@ -559,7 +563,13 @@ pub struct RunRequest {
 
 impl RunRequest {
     pub fn effective_access(&self) -> AccessMode {
-        if self.auto_approve {
+        self.effective_access_for(self.harness)
+    }
+
+    pub fn effective_access_for(&self, harness: Option<HarnessId>) -> AccessMode {
+        if harness == Some(HarnessId::Droid) && self.access == AccessMode::Auto {
+            AccessMode::Supervised
+        } else if self.auto_approve {
             AccessMode::FullAccess
         } else {
             self.access
@@ -1119,6 +1129,10 @@ pub enum AgentEvent {
     Steered {
         assistant_message_id: Option<String>,
         next_assistant_message_id: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    SteerRejected {
+        message_id: String,
     },
     #[serde(rename_all = "camelCase")]
     Done {

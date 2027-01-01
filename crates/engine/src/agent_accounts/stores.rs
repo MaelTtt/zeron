@@ -80,6 +80,7 @@ pub(super) fn cli_name(harness: HarnessId) -> &'static str {
         HarnessId::Fx => "fx",
         HarnessId::Antigravity => "Antigravity",
         HarnessId::Muse => "muse",
+        HarnessId::Droid => "droid",
         HarnessId::Mock => "mock",
         HarnessId::Registry(agent) => agent.registry_id(),
         HarnessId::Unrecognized(unknown) => unknown.slug(),

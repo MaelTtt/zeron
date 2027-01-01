@@ -19,6 +19,7 @@ export type Name =
 	| "nvidia"
 	| "moondream"
 	| "cohere"
+	| "droid"
 
 local FILES: { [Name]: string } = {
 	claude = "claude-mark",
@@ -41,6 +42,7 @@ local FILES: { [Name]: string } = {
 	nvidia = "nvidia-mark",
 	moondream = "moondream-mark",
 	cohere = "cohere-mark",
+	droid = "droid-mark",
 }
 
 local MONO: { [Name]: boolean } = {
@@ -50,6 +52,7 @@ local MONO: { [Name]: boolean } = {
 	devin = true,
 	hermes = true,
 	omp = true,
+	droid = true,
 	["provider-anthropic"] = true,
 	["provider-openai"] = true,
 	["provider-openrouter"] = true,

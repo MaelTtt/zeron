@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::HarnessError;
 use crate::process::{ChildStdin, ChildStdout};
+use crate::{CancellationToken, HarnessError};
 
 #[derive(Debug)]
 pub(crate) enum Incoming {
@@ -33,9 +33,43 @@ pub(crate) enum Incoming {
 type StdoutObserver = Box<dyn Fn(&str) + Send>;
 
 type Pending = Arc<Mutex<HashMap<i64, oneshot::Sender<Result<Value, String>>>>>;
+type Reply = futures::future::BoxFuture<'static, Result<Value, HarnessError>>;
+
+pub(crate) struct PreparedRequest {
+    id: i64,
+    method: String,
+    line: String,
+}
+
+struct Outgoing {
+    line: String,
+    cancellation: Option<(i64, CancellationToken)>,
+}
+
+#[derive(Clone, Copy)]
+enum Envelope {
+    Plain,
+    Factory,
+}
+
+impl Envelope {
+    fn frame(self, mut frame: Value, kind: &str) -> Value {
+        if matches!(self, Self::Factory) {
+            frame["type"] = json!(kind);
+            frame["factoryApiVersion"] = json!("1.0.0");
+            if let Some(id) = frame.get_mut("id")
+                && !id.is_string()
+            {
+                *id = json!(id.to_string());
+            }
+        }
+        frame
+    }
+}
 
 const EXITED: &str = "app-server exited before responding";
 const STDIN_CLOSED: &str = "app-server stdin closed";
+const CANCELLED: &str = "request cancelled before writing to stdin";
 
 pub(crate) fn transport_lost(error: &HarnessError) -> bool {
     let HarnessError::Protocol(message) = error else {
@@ -54,19 +88,23 @@ struct VoiceRouter {
 
 #[derive(Clone)]
 pub(crate) struct RpcClient {
+    envelope: Envelope,
     next_id: Arc<AtomicI64>,
     pending: Pending,
     barriers: Arc<Mutex<HashSet<i64>>>,
-    writer: mpsc::UnboundedSender<String>,
+    writer: mpsc::UnboundedSender<Outgoing>,
     closed: Arc<AtomicBool>,
     voice_router: Arc<Mutex<Option<VoiceRouter>>>,
-    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     close_stdin: Arc<tokio::sync::Notify>,
 }
 
 impl RpcClient {
     pub fn new(stdin: ChildStdin, stdout: ChildStdout) -> (Self, mpsc::Receiver<Incoming>) {
-        Self::with_stdout_observer(stdin, stdout, None)
+        Self::spawn(stdin, stdout, None, Envelope::Plain)
+    }
+
+    pub fn factory(stdin: ChildStdin, stdout: ChildStdout) -> (Self, mpsc::Receiver<Incoming>) {
+        Self::spawn(stdin, stdout, None, Envelope::Factory)
     }
 
     pub(crate) fn with_stdout_observer(
@@ -74,7 +112,16 @@ impl RpcClient {
         stdout: ChildStdout,
         observer: Option<StdoutObserver>,
     ) -> (Self, mpsc::Receiver<Incoming>) {
-        let (writer_tx, writer_rx) = mpsc::unbounded_channel::<String>();
+        Self::spawn(stdin, stdout, observer, Envelope::Plain)
+    }
+
+    fn spawn(
+        stdin: ChildStdin,
+        stdout: ChildStdout,
+        observer: Option<StdoutObserver>,
+        envelope: Envelope,
+    ) -> (Self, mpsc::Receiver<Incoming>) {
+        let (writer_tx, writer_rx) = mpsc::unbounded_channel();
         let pending: Pending = Arc::default();
         let barriers: Arc<Mutex<HashSet<i64>>> = Arc::default();
         let (incoming_tx, incoming_rx) = mpsc::channel(256);
@@ -99,6 +146,7 @@ impl RpcClient {
         ));
         (
             Self {
+                envelope,
                 next_id: Arc::new(AtomicI64::new(0)),
                 pending,
                 barriers,
@@ -144,8 +192,7 @@ impl RpcClient {
         self.close_stdin();
     }
 
-    #[cfg(any(windows, test))]
-    fn close_stdin(&self) {
+    pub(crate) fn close_stdin(&self) {
         self.close_stdin.notify_one();
     }
 
@@ -153,69 +200,83 @@ impl RpcClient {
         self.request_now(method, params).await
     }
 
-    pub fn request_now(
-        &self,
-        method: &str,
-        params: Value,
-    ) -> futures::future::BoxFuture<'static, Result<Value, HarnessError>> {
-        self.request_now_inner(method, params, false).1
+    pub fn request_now(&self, method: &str, params: Value) -> Reply {
+        self.request_with_id(method, params).1
     }
 
-    pub fn request_now_with_barrier(
-        &self,
-        method: &str,
-        params: Value,
-    ) -> (i64, futures::future::BoxFuture<'static, Result<Value, HarnessError>>) {
-        self.request_now_inner(method, params, true)
+    pub fn request_now_with_barrier(&self, method: &str, params: Value) -> (i64, Reply) {
+        let PreparedRequest { id, method, line } = self.prepare_request(method, params);
+        (id, self.enqueue(id, method, line, None, true))
     }
 
-    fn request_now_inner(
-        &self,
-        method: &str,
-        params: Value,
-        with_barrier: bool,
-    ) -> (i64, futures::future::BoxFuture<'static, Result<Value, HarnessError>>) {
-        let method = method.to_owned();
+    pub fn request_with_id(&self, method: &str, params: Value) -> (String, Reply) {
+        self.send_prepared(self.prepare_request(method, params), None)
+    }
+
+    pub fn prepare_request(&self, method: &str, params: Value) -> PreparedRequest {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let line = self.envelope.frame(
+            json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+            "request",
+        );
+        PreparedRequest {
+            id,
+            method: method.to_owned(),
+            line: line.to_string(),
+        }
+    }
+
+    pub fn send_prepared(
+        &self,
+        request: PreparedRequest,
+        interrupt: Option<CancellationToken>,
+    ) -> (String, Reply) {
+        let PreparedRequest { id, method, line } = request;
+        let response = self.enqueue(id, method, line, interrupt, false);
+        (id.to_string(), response)
+    }
+
+    fn enqueue(
+        &self,
+        id: i64,
+        method: String,
+        line: String,
+        interrupt: Option<CancellationToken>,
+        with_barrier: bool,
+    ) -> Reply {
         let (tx, rx) = oneshot::channel();
         {
             let mut pending = self.pending.lock().expect("pending lock");
             if self.is_closed() {
-                return (
-                    id,
-                    Box::pin(async move {
-                        Err(HarnessError::Protocol(format!("{method}: {EXITED}")))
-                    }),
-                );
+                return Box::pin(async move {
+                    Err(HarnessError::Protocol(format!("{method}: {EXITED}")))
+                });
             }
             if with_barrier {
                 self.barriers.lock().expect("barriers lock").insert(id);
             }
             pending.insert(id, tx);
         }
-        let line = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-        if self.writer.send(line.to_string()).is_err() {
+        let frame = Outgoing {
+            line,
+            cancellation: interrupt.map(|token| (id, token)),
+        };
+        if self.writer.send(frame).is_err() {
             self.pending.lock().expect("pending lock").remove(&id);
             if with_barrier {
                 self.barriers.lock().expect("barriers lock").remove(&id);
             }
-            return (
-                id,
-                Box::pin(async move {
-                    Err(HarnessError::Protocol(format!("{method}: {STDIN_CLOSED}")))
-                }),
-            );
+            return Box::pin(async move {
+                Err(HarnessError::Protocol(format!("{method}: {STDIN_CLOSED}")))
+            });
         }
-        (
-            id,
-            Box::pin(async move {
-                match rx.await {
-                    Ok(Ok(result)) => Ok(result),
-                    Ok(Err(message)) => Err(HarnessError::Protocol(format!("{method}: {message}"))),
-                    Err(_) => Err(HarnessError::Protocol(format!("{method}: {EXITED}"))),
-                }
-            }),
-        )
+        Box::pin(async move {
+            match rx.await {
+                Ok(Ok(result)) => Ok(result),
+                Ok(Err(message)) => Err(HarnessError::Protocol(format!("{method}: {message}"))),
+                Err(_) => Err(HarnessError::Protocol(format!("{method}: {EXITED}"))),
+            }
+        })
     }
 
     pub fn notify(&self, method: &str, params: Option<Value>) {
@@ -223,12 +284,12 @@ impl RpcClient {
             Some(params) => json!({ "jsonrpc": "2.0", "method": method, "params": params }),
             None => json!({ "jsonrpc": "2.0", "method": method }),
         };
-        let _ = self.writer.send(line.to_string());
+        self.send_frame(line, "notification");
     }
 
     pub fn respond(&self, id: &Value, result: Value) {
         let line = json!({ "jsonrpc": "2.0", "id": id, "result": result });
-        let _ = self.writer.send(line.to_string());
+        self.send_frame(line, "response");
     }
 
     pub fn respond_error(&self, id: &Value, code: i64, message: &str) {
@@ -237,26 +298,52 @@ impl RpcClient {
             "id": id,
             "error": { "code": code, "message": message },
         });
-        let _ = self.writer.send(line.to_string());
+        self.send_frame(line, "response");
+    }
+
+    fn send_frame(&self, line: Value, kind: &str) {
+        let _ = self.writer.send(Outgoing {
+            line: self.envelope.frame(line, kind).to_string(),
+            cancellation: None,
+        });
     }
 }
 
 async fn write_loop(
-    mut stdin: ChildStdin,
-    mut rx: mpsc::UnboundedReceiver<String>,
+    mut stdin: impl AsyncWrite + Unpin,
+    mut rx: mpsc::UnboundedReceiver<Outgoing>,
     pending: Pending,
     closed: Arc<AtomicBool>,
     close: Arc<tokio::sync::Notify>,
 ) {
     loop {
-        let line = tokio::select! {
+        let frame = tokio::select! {
             biased;
-            line = rx.recv() => line,
+            frame = rx.recv() => frame,
             () = close.notified() => None,
         };
-        let Some(line) = line else { return };
+        let Some(Outgoing { line, cancellation }) = frame else {
+            return;
+        };
         let write = async {
-            stdin.write_all(line.as_bytes()).await?;
+            let mut bytes = line.as_bytes();
+            if let Some((id, token)) = cancellation {
+                let written = tokio::select! {
+                    biased;
+                    _ = token.cancelled() => {
+                        if let Some(sender) = pending.lock().expect("pending lock").remove(&id) {
+                            let _ = sender.send(Err(CANCELLED.into()));
+                        }
+                        return Ok(());
+                    }
+                    written = stdin.write(bytes) => written?,
+                };
+                if written == 0 {
+                    return Err(std::io::ErrorKind::WriteZero.into());
+                }
+                bytes = &bytes[written..];
+            }
+            stdin.write_all(bytes).await?;
             stdin.write_all(b"\n").await?;
             stdin.flush().await
         };
@@ -432,9 +519,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn droid_factory_envelope_is_opt_in_and_plain_frames_stay_identical() {
+        let request = json!({"jsonrpc":"2.0","id":7,"method":"example","params":{}});
+        assert_eq!(Envelope::Plain.frame(request.clone(), "request"), request);
+        assert_eq!(
+            Envelope::Factory.frame(request, "request"),
+            json!({"jsonrpc":"2.0","factoryApiVersion":"1.0.0","type":"request","id":"7","method":"example","params":{}})
+        );
+        let response = json!({"jsonrpc":"2.0","id":"native-id","result":{}});
+        assert_eq!(
+            Envelope::Factory.frame(response, "response")["id"],
+            "native-id"
+        );
+    }
+
+    #[test]
     fn cancel_notification_wire_has_no_id() {
         let (writer, mut receiver) = mpsc::unbounded_channel();
         let client = RpcClient {
+            envelope: Envelope::Plain,
             next_id: Arc::new(AtomicI64::new(0)),
             pending: Arc::default(),
             barriers: Arc::default(),
@@ -444,7 +547,7 @@ mod tests {
             close_stdin: Arc::default(),
         };
         client.notify("session/cancel", Some(json!({"sessionId": "parent"})));
-        let frame: Value = serde_json::from_str(&receiver.try_recv().unwrap()).unwrap();
+        let frame: Value = serde_json::from_str(&receiver.try_recv().unwrap().line).unwrap();
         assert_eq!(
             frame,
             json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "parent"}})
@@ -453,9 +556,61 @@ mod tests {
         assert!(client.pending.lock().unwrap().is_empty());
     }
 
+    #[tokio::test]
+    async fn droid_cancelled_serialized_prompt_never_reaches_stdin() {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+
+        let (writer, receiver) = mpsc::unbounded_channel();
+        let client = RpcClient {
+            envelope: Envelope::Factory,
+            next_id: Arc::new(AtomicI64::new(0)),
+            pending: Arc::default(),
+            barriers: Arc::default(),
+            writer,
+            closed: Arc::new(AtomicBool::new(false)),
+            voice_router: Arc::default(),
+            close_stdin: Arc::default(),
+        };
+        let token = CancellationToken::new();
+        let prompt = client.prepare_request("droid.add_user_message", json!({"text":"never sent"}));
+        let (_, reply) = client.send_prepared(prompt, Some(token.clone()));
+        let (mut stdin, peer) = tokio::io::duplex(8);
+        stdin.write_all(b"blocked\n").await.unwrap();
+        let writer = write_loop(
+            stdin,
+            receiver,
+            client.pending.clone(),
+            client.closed.clone(),
+            client.close_stdin.clone(),
+        );
+        tokio::pin!(writer);
+        assert!(futures::poll!(&mut writer).is_pending());
+        token.cancel();
+        drop(client.request_now("droid.interrupt_session", json!({})));
+        client.respond(&json!("input"), json!({"cancelled":true}));
+        client.close_stdin();
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            tokio::join!(writer, async {
+                let mut lines = BufReader::new(peer).lines();
+                assert_eq!(lines.next_line().await.unwrap().as_deref(), Some("blocked"));
+                let mut frame = async || -> Value {
+                    serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap()
+                };
+                assert_eq!(frame().await["method"], "droid.interrupt_session");
+                assert_eq!(frame().await["id"], "input");
+                assert!(lines.next_line().await.unwrap().is_none());
+            });
+            assert!(reply.await.unwrap_err().to_string().ends_with(CANCELLED));
+            assert!(!client.pending.lock().unwrap().contains_key(&1));
+        })
+        .await
+        .unwrap();
+    }
+
     #[test]
     fn stale_voice_unsubscribe_keeps_the_newer_subscription() {
         let client = RpcClient {
+            envelope: Envelope::Plain,
             next_id: Arc::new(AtomicI64::new(0)),
             pending: Arc::default(),
             barriers: Arc::default(),
@@ -476,6 +631,7 @@ mod tests {
     async fn requests_after_eof_fail_without_entering_pending_map() {
         let (writer, mut receiver) = mpsc::unbounded_channel();
         let client = RpcClient {
+            envelope: Envelope::Plain,
             next_id: Arc::new(AtomicI64::new(0)),
             pending: Arc::default(),
             barriers: Arc::default(),

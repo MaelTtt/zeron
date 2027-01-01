@@ -48,6 +48,14 @@ fn methods(id: HarnessId, platform: Platform) -> Vec<Method> {
     let windows = platform == Platform::Windows;
     match id {
         Mock | Registry(_) | Unrecognized(_) => vec![],
+        Droid if windows => vec![
+            PowerShell("irm https://app.factory.ai/cli/windows | iex"),
+            Npm("droid", false),
+        ],
+        Droid => vec![
+            Shell("curl -fsSL https://app.factory.ai/cli | sh", "sh"),
+            Npm("droid", false),
+        ],
         Fx if windows => vec![],
         Fx => vec![Shell("curl -fsSL https://fx.sh/setup.sh | bash", "bash")],
         Antigravity => vec![Archive],
@@ -161,6 +169,7 @@ pub fn manual_command(id: HarnessId) -> Option<&'static str> {
         Devin => "curl -fsSL https://cli.devin.ai/install.sh | bash",
         Muse => "curl -fsSL https://dev.meta.ai/install.sh | bash",
         Fx => "curl -fsSL https://fx.sh/setup.sh | bash",
+        Droid => "npm install -g droid",
         Antigravity | Mock | Registry(_) | Unrecognized(_) => return None,
     })
 }
@@ -179,6 +188,7 @@ fn cli_and_dir(id: HarnessId) -> (&'static str, &'static str) {
         Devin => ("devin", "~/.local/bin"),
         Antigravity => ("antigravity", "~/.zeron/adapters"),
         Muse => ("muse", "~/.local/bin"),
+        Droid => ("droid", "~/.local/bin or the npm global bin"),
         Mock => ("mock", "PATH"),
         Unrecognized(unknown) => (unknown.slug(), "PATH"),
         Fx => ("fx", "~/.local/bin"),
@@ -200,6 +210,7 @@ pub fn installed(id: HarnessId) -> bool {
         Devin => crate::AcpHarness::devin().installed(),
         Antigravity => crate::AcpHarness::antigravity().installed(),
         Muse => crate::MuseHarness::new().installed(),
+        Droid => crate::DroidHarness::new().installed(),
         Mock | Unrecognized(_) => false,
         Fx => crate::AcpHarness::fx().installed(),
         Registry(agent) => crate::acp_registry::installed(agent),
@@ -448,7 +459,7 @@ async fn run(
 mod tests {
     use super::*;
 
-    const IDS: [HarnessId; 12] = [
+    const IDS: [HarnessId; 13] = [
         HarnessId::ClaudeCode,
         HarnessId::Codex,
         HarnessId::Cursor,
@@ -460,6 +471,7 @@ mod tests {
         HarnessId::Fx,
         HarnessId::Devin,
         HarnessId::Antigravity,
+        HarnessId::Droid,
         HarnessId::Mock,
     ];
 
@@ -500,7 +512,10 @@ mod tests {
                 for method in methods(id, platform) {
                     if let Method::Shell(script, shell) = method {
                         assert!(script.ends_with(&format!("| {shell}")), "{id:?}: `{script}` isn't run by {shell}");
-                        let posix = matches!(id, HarnessId::Codex | HarnessId::Pi | HarnessId::Omp);
+                        let posix = matches!(
+                            id,
+                            HarnessId::Codex | HarnessId::Pi | HarnessId::Omp | HarnessId::Droid
+                        );
                         assert_eq!(shell, if posix { "sh" } else { "bash" }, "{id:?}");
                     }
                 }
