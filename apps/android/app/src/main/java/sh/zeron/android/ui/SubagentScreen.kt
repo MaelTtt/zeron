@@ -174,7 +174,7 @@ private fun SubagentStatusBar(state: SubagentState?, detail: String, startedAtMs
     }
     val trailing = detail.ifEmpty { if (state == SubagentState.RUNNING) "Runs on its own" else "" }
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth().widthIn(max = 560.dp).semantics { contentDescription = listOf(label, trailing).filter { it.isNotEmpty() }.joinToString(", ") },
     ) {

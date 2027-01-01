@@ -2212,7 +2212,7 @@ fn parse_github_remote(remote: &str) -> Option<(String, String)> {
     Some((owner.to_string(), repo.to_string()))
 }
 
-fn parse_history_log(
+pub(crate) fn parse_history_log(
     output: &str,
     refs_by_sha: &HashMap<String, Vec<GitHistoryRef>>,
 ) -> Vec<GitHistoryCommit> {
@@ -2243,7 +2243,7 @@ fn parse_history_log(
         .collect()
 }
 
-fn parse_history_refs(output: &str) -> HashMap<String, Vec<GitHistoryRef>> {
+pub(crate) fn parse_history_refs(output: &str) -> HashMap<String, Vec<GitHistoryRef>> {
     let fields: Vec<&str> = output.split('\0').collect();
     let mut refs_by_sha: HashMap<String, Vec<GitHistoryRef>> = HashMap::new();
     for record in fields.chunks(6) {

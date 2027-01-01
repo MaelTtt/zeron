@@ -90,7 +90,7 @@ fun ComposerSurface(
     var focused by remember { mutableStateOf(false) }
     val card = alwaysCard || focused || model.hasContent
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(14.dp),
         color = composerContainer(),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),

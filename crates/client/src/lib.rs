@@ -10,6 +10,7 @@ mod crash;
 mod demo;
 pub mod error;
 pub mod events;
+pub mod git;
 mod host_stream;
 mod live;
 pub mod provider_login;
@@ -29,6 +30,7 @@ pub use config::{
 pub use connectivity::{Connectivity, ConnectivityState, SendState};
 pub use error::ClientError;
 pub use events::{ClientEvent, ClientListener};
+pub use git::DiffScope;
 pub use provider_login::{LoginProvider, ProviderLoginStart};
 pub use session::{
     AppendHint, BusyPolicy, ComposerState, Entry, HostCapabilities, HostInfo, InputRequest,

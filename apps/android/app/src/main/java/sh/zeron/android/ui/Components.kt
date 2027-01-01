@@ -37,7 +37,7 @@ import uniffi.zeron_core.ChatIndicator
 import uniffi.zeron_core.SessionRow
 import uniffi.zeron_core.projectColorIndex
 
-fun segmentShape(index: Int, count: Int, outer: Dp = 24.dp, inner: Dp = 6.dp): Shape {
+fun segmentShape(index: Int, count: Int, outer: Dp = 12.dp, inner: Dp = 4.dp): Shape {
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
@@ -124,12 +124,12 @@ fun StatusLabel(row: SessionRow) {
                 sh.zeron.android.design.ZIcon(sh.zeron.android.design.ZIcons.Check, null, Modifier.size(15.dp), tint = color)
             }
             Spacer(Modifier.width(5.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, color = color)
+            Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
         }
     }
     if (row.sendState == uniffi.zeron_core.SendState.FAILED) return label("Failed", MaterialTheme.colorScheme.error, dot = true)
     when (row.indicator) {
-        ChatIndicator.WORKING, ChatIndicator.WAITING -> LoadingIndicator(Modifier.size(26.dp))
+        ChatIndicator.WORKING, ChatIndicator.WAITING -> Spinner(14.dp)
         ChatIndicator.AWAITING_INPUT -> label("Input", MaterialTheme.colorScheme.primary, dot = true)
         ChatIndicator.ERRORED -> label("Failed", MaterialTheme.colorScheme.error, dot = true)
         ChatIndicator.COMPLETED, ChatIndicator.IDLE -> if (row.indicator == ChatIndicator.COMPLETED && row.unseen) label("Done", successColor(), dot = false) else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +137,7 @@ fun StatusLabel(row: SessionRow) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                 Spacer(Modifier.width(5.dp))
             }
-            Text(row.timeLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.outline)
+            Text(row.timeLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline, maxLines = 1)
         }
     }
 }
@@ -152,10 +152,8 @@ fun chipContainer(): Color =
 
 @Composable
 fun segmentedShapes(index: Int, count: Int): androidx.compose.material3.ListItemShapes =
-    if (count == 1) {
-        androidx.compose.material3.ListItemDefaults.shapes(shape = RoundedCornerShape(24.dp))
-    } else {
-        androidx.compose.material3.ListItemDefaults.segmentedShapes(index, count)
+    segmentShape(index, count, outer = 12.dp, inner = 4.dp).let {
+        androidx.compose.material3.ListItemDefaults.shapes(it, it, it, it, it, it)
     }
 
 @Composable

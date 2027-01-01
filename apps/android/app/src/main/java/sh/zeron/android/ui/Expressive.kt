@@ -49,16 +49,16 @@ fun TonalCircleButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 48.dp,
+    size: Dp = 40.dp,
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     FilledTonalIconButton(
         onClick = onClick,
-        shapes = IconButtonDefaults.shapes(),
+        shapes = if (size > 48.dp) IconButtonDefaults.shapes() else IconButtonDefaults.shapes(Desk.control, Desk.small),
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = container, contentColor = content),
         modifier = modifier.size(size),
-    ) { ZIcon(icon, contentDescription, Modifier.size(22.dp)) }
+    ) { ZIcon(icon, contentDescription, Modifier.size(20.dp)) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -69,7 +69,7 @@ fun ScreenHeader(title: String, subtitle: String?, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.displaySmallEmphasized, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, color = MaterialTheme.colorScheme.onSurface)
             if (subtitle != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -82,29 +82,20 @@ fun ScreenHeader(title: String, subtitle: String?, modifier: Modifier = Modifier
 @Composable
 fun Pill(label: String, selected: Boolean, onClick: () -> Unit, count: Int? = null, @DrawableRes icon: Int? = null) {
     val container by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        if (selected) Desk.selected else Color.Transparent,
         MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "pill",
     )
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = container, contentColor = fg) {
+    val fg = if (selected) MaterialTheme.colorScheme.onSurface else Desk.quiet
+    Surface(onClick = onClick, shape = Desk.control, color = container, contentColor = fg) {
         Row(
-            Modifier.heightIn(min = 40.dp).padding(horizontal = 16.dp),
+            Modifier.heightIn(min = 34.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            icon?.let { ZIcon(it, null, Modifier.size(18.dp)) }
+            icon?.let { ZIcon(it, null, Modifier.size(16.dp)) }
             Text(label, style = MaterialTheme.typography.labelLarge)
-            if (count != null && count > 0) {
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (selected) fg.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                        .padding(horizontal = 7.dp, vertical = 1.dp),
-                ) {
-                    Text("$count", style = MaterialTheme.typography.labelMedium, color = if (selected) fg else MaterialTheme.colorScheme.primary)
-                }
-            }
+            if (count != null && count > 0) Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

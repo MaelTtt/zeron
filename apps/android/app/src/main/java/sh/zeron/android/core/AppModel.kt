@@ -429,6 +429,8 @@ class AppModel(private val app: Application) {
 
     private fun signOutLocally(forget: Boolean) {
         voice.stop()
+        alertsOff()
+        gitModels.clear()
         val wasDemo = isDemo
         endDeliveryHold()
         lastDeliveryActivity = 0L
@@ -486,11 +488,31 @@ class AppModel(private val app: Application) {
         _workspace.value = client.workspace()
         sweepFreshSideChats()
         // Android 12+ refuses a foreground-service start once the app is
-        // backgrounded, so the watcher must begin while runs do.
-        if (!isDemo && AgentWatchService.wanted(_workspace.value)) AgentWatchService.start(app)
+        // backgrounded, so the watcher must begin before that.
+        if (inForeground && alerts.on.value.isNotEmpty()) AgentWatchService.start(app)
     }
 
-    private var inForeground = true
+    val alerts = ChatAlerts(settings)
+
+    fun setAlert(chatId: String, on: Boolean) {
+        alerts.set(chatId, on)
+        if (on) AgentWatchService.start(app) else AgentNotifications.settled(app, chatId)
+    }
+
+    fun alertsOff() {
+        val chats = alerts.on.value
+        alerts.clear()
+        for (chat in chats) AgentNotifications.settled(app, chat)
+    }
+
+    /// True once per install, for what is only worth asking with the first bell.
+    fun firstBell(): Boolean {
+        if (settings.getBoolean("rangOnce", false)) return false
+        settings.edit().putBoolean("rangOnce", true).apply()
+        return true
+    }
+
+    private var inForeground = false
 
     private val rest = object : Runnable {
         override fun run() {
@@ -696,6 +718,16 @@ class AppModel(private val app: Application) {
     suspend fun forkSideChat(sourceId: String): String {
         val client = _client.value ?: throw uniffi.zeron_core.CoreException.Closed()
         return client.forkSideChat(sourceId).also { refreshWorkspace() }
+    }
+
+    private val gitModels = object : LinkedHashMap<String, sh.zeron.android.ui.GitModel>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, sh.zeron.android.ui.GitModel>?) = size > 8
+    }
+
+    /// A chat's repository as this phone last saw it, with the commit message being written.
+    fun git(chatId: String): sh.zeron.android.ui.GitModel? {
+        val client = _client.value ?: return null
+        return gitModels.getOrPut(chatId) { sh.zeron.android.ui.GitModel(client, chatId, scope) }
     }
 
     val composerSinks = HashMap<String, (String) -> Unit>()

@@ -27,6 +27,9 @@ object ZIcons {
     val ChevronRight = R.drawable.zi_alt_arrow_right
     val ArrowDown = R.drawable.zi_arrow_down
     val Branch = R.drawable.zi_git_branch
+    val Commit = R.drawable.zi_git_commit
+    val Diff = R.drawable.zi_file_diff
+    val Tag = R.drawable.zi_tag
     val PullRequest = R.drawable.zi_pull_request
     val Effort = R.drawable.zi_tuning
     val Queue = R.drawable.zi_clock_circle

@@ -516,7 +516,7 @@ private fun AgentsPage(model: AppModel, cloudWithheld: Boolean) {
 
 @Composable
 private fun NotificationsPage() {
-    Heading("Stay in the loop", "Get a notification when an agent finishes, needs an answer, or runs into trouble.")
+    Heading("Stay in the loop", "Tap the bell in a chat to hear when it finishes, asks you something, or runs into trouble. One tap turns every bell off.")
     InfoRows(
         listOf(
             Triple(ZIcons.Check, "Finished", "A session is done"),

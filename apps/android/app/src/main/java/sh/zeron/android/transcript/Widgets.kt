@@ -223,8 +223,8 @@ private fun WorkingIndicator(sinceMs: Long?, streaming: Boolean, palette: Transc
         }
     }
     val secs = sinceMs?.let { max(0L, (now - it) / 1000) } ?: 0L
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LoadingIndicator(Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        sh.zeron.android.ui.Spinner(14.dp)
         Text(
             buildAnnotatedString {
                 append(if (streaming) "Writing…" else "Working…")

@@ -25,6 +25,9 @@ pub(crate) fn deadline(method: &str) -> Duration {
         methods::CREATE_WORKTREE => Duration::from_secs(120),
         methods::LIST_MODELS => Duration::from_secs(100),
         methods::UPLOAD_COMMIT => Duration::from_secs(150),
+        methods::READ_CHAT_GIT | methods::GET_CHECKOUT_DIFF => Duration::from_secs(60),
+        // Past the host's own limit for a push, so that its answer is the one to arrive.
+        methods::RUN_CHAT_GIT => Duration::from_secs(260),
         _ => CALL_TIMEOUT,
     }
 }
@@ -125,8 +128,28 @@ impl Relay {
     }
 
     pub(crate) async fn call(&self, device_id: &str, method: &str, params: Value) -> Result<Value> {
+        self.call_up_to(2, device_id, method, params).await
+    }
+
+    /// For a call that must not run twice: one whose answer was lost may have been carried out.
+    pub(crate) async fn call_once(
+        &self,
+        device_id: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        self.call_up_to(1, device_id, method, params).await
+    }
+
+    async fn call_up_to(
+        &self,
+        attempts: u32,
+        device_id: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
         let timeout = deadline(method);
-        for attempt in 0..2 {
+        for attempt in 1..=attempts {
             let client = self
                 .links
                 .client(device_id)
@@ -136,7 +159,7 @@ impl Relay {
                 Ok(Ok(value)) => return Ok(value),
                 Ok(Err(err @ (RpcError::Closed | RpcError::Transport(_)))) => {
                     self.links.invalidate(device_id);
-                    if attempt == 1 {
+                    if attempt == attempts {
                         return Err(map_rpc(device_id, method, err));
                     }
                 }
@@ -149,7 +172,7 @@ impl Relay {
                 }
             }
         }
-        unreachable!("the second attempt always returns")
+        unreachable!("the last attempt always returns")
     }
 
     pub(crate) async fn subscribe(

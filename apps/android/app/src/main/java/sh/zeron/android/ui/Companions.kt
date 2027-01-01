@@ -173,7 +173,7 @@ private fun CompanionChip(@DrawableRes icon: Int?, text: String, label: String, 
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(50),
+        shape = Desk.control,
         color = when {
             attention -> attentionContainer()
             spinning -> scheme.primaryContainer
@@ -186,10 +186,10 @@ private fun CompanionChip(@DrawableRes icon: Int?, text: String, label: String, 
         },
         modifier = Modifier.height(32.dp).semantics { contentDescription = label },
     ) {
-        Row(Modifier.padding(start = if (spinning) 6.dp else 11.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (spinning) LoadingIndicator(Modifier.size(22.dp), color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.padding(start = 11.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (spinning) Spinner(14.dp)
             icon?.let { ZIcon(it, null, Modifier.size(16.dp)) }
-            Spacer(Modifier.width(if (spinning) 3.dp else 6.dp))
+            Spacer(Modifier.width(if (spinning) 7.dp else 6.dp))
             Text(text, style = MaterialTheme.typography.labelLargeEmphasized)
             dot?.let {
                 Spacer(Modifier.width(6.dp))

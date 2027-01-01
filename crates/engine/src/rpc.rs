@@ -1515,6 +1515,24 @@ impl EngineRpc {
         .map_err(refused)
     }
 
+    async fn chat_git_root(&self, chat_id: String) -> Result<std::path::PathBuf, RpcError> {
+        let target = zeron_proto::WorkspaceTarget {
+            chat_id: Some(chat_id),
+            space_id: None,
+            checkout_path: None,
+        };
+        let workspace = self.workspace_files.resolve_target(&target).await?;
+        self.repos
+            .checkout_identity(&workspace.root)
+            .await
+            .map(|identity| identity.root)
+            .map_err(|error| {
+                let words = error.to_string();
+                let code = if words.contains("dubious ownership") { "unsafe_dir" } else { "not_a_repo" };
+                RpcError::Failed(format!("{code}: {words}"))
+            })
+    }
+
     async fn change_request_root(&self, cwd: &str) -> Result<std::path::PathBuf, RpcError> {
         let requested = std::path::PathBuf::from(cwd);
         let unknown = || RpcError::BadParams("cwd is not a known checkout on this device".into());
@@ -2665,6 +2683,8 @@ fn forwardable(method: &str) -> bool {
             | methods::GET_CHECKOUT_DIFF
             | methods::DISCARD_WORKING_TREE
             | methods::GET_CHECKOUT_FILE_DIFF_TEXT
+            | methods::READ_CHAT_GIT
+            | methods::RUN_CHAT_GIT
             | methods::OPEN_TERMINAL
             | methods::SUBSCRIBE_TERMINAL
             | methods::WRITE_TERMINAL
@@ -4974,6 +4994,22 @@ impl RpcService for EngineRpc {
                     }))
                 })
                 .await
+            }
+            methods::READ_CHAT_GIT => {
+                let p: zeron_proto::ReadChatGitRequest = parse_params(params)?;
+                let root = self.chat_git_root(p.chat_id).await?;
+                Box::pin(crate::chat_git::read(&root, p.read))
+                    .await
+                    .map(RpcReply::Value)
+                    .map_err(RpcError::Failed)
+            }
+            methods::RUN_CHAT_GIT => {
+                let p: zeron_proto::RunChatGitRequest = parse_params(params)?;
+                let root = self.chat_git_root(p.chat_id).await?;
+                let done = Box::pin(crate::chat_git::act(&root, p.action)).await;
+                self.diff_sync.sync_all();
+                done.map_err(RpcError::Failed)?;
+                RpcReply::value(&serde_json::json!({ "ok": true }))
             }
             methods::GET_CHECKOUT_FILE_DIFF_TEXT => {
                 Box::pin(async move {

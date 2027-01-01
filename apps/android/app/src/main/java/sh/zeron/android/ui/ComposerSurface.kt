@@ -82,7 +82,7 @@ internal fun ActionButton(action: ComposerAction, hasText: Boolean, onClick: () 
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     onClick()
                 },
-                shapes = IconButtonDefaults.shapes(),
+                shapes = IconButtonDefaults.shapes(Desk.control, Desk.small),
                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -96,7 +96,7 @@ internal fun ActionButton(action: ComposerAction, hasText: Boolean, onClick: () 
                     onClick()
                 },
                 enabled = hasText,
-                shapes = IconButtonDefaults.shapes(),
+                shapes = IconButtonDefaults.shapes(Desk.control, Desk.small),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     contentColor = Color.White,
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -119,7 +119,7 @@ fun ContextChip(
     Box {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(50),
+            shape = Desk.control,
             color = chipContainer(),
             contentColor = tint,
         ) {

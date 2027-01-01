@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.clickable
@@ -86,61 +85,7 @@ import uniffi.zeron_core.PullRequestState
 import uniffi.zeron_core.SessionRow
 import uniffi.zeron_core.WorkspaceSnapshot
 
-private val SEARCH_BAR_HEIGHT = 56.dp
-
-@Composable
-private fun SessionsSearchBar(
-    onSearch: () -> Unit,
-    onSettings: () -> Unit,
-    account: String,
-    actions: @Composable RowScope.() -> Unit,
-    menu: @Composable (open: Boolean, dismiss: () -> Unit) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var open by remember { mutableStateOf(false) }
-    Surface(
-        onClick = onSearch,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-            .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-            .fillMaxWidth()
-            .height(SEARCH_BAR_HEIGHT)
-            .semantics { contentDescription = "Search sessions" },
-    ) {
-        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box {
-                IconButton(onClick = { open = true }) { ZIcon(ZIcons.Menu, "Session options", Modifier.size(24.dp)) }
-                menu(open) { open = false }
-            }
-            Text(
-                "Search sessions",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
-            actions()
-            Box(
-                Modifier
-                    .padding(start = 4.dp, end = 8.dp)
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable(onClickLabel = "Settings", onClick = onSettings)
-                    .semantics { contentDescription = "Settings, $account" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    account.trim().take(1).uppercase().ifEmpty { "Z" },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-        }
-    }
-}
+private val SEARCH_BAR_HEIGHT = 40.dp
 
 private enum class Filter(val label: String) { All("All"), NeedsYou("Needs you"), Working("Working"), Pinned("Pinned") }
 
@@ -261,7 +206,7 @@ fun SessionsScreen(
                         val offline = connectivity?.state == ConnectivityState.OFFLINE
                         Row(
                             Modifier
-                                .padding(start = 28.dp, end = 16.dp, top = 4.dp)
+                                .padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 2.dp)
                                 .then(if (offline) Modifier.clickable(onClickLabel = "Try again") { scope.launch { model.refresh() } } else Modifier),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -277,10 +222,11 @@ fun SessionsScreen(
                         }
                     }
                 }
+                item("bells") { BellBar(model) }
                 item("filters") {
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         for (f in Filter.entries) {
                             Pill(
@@ -357,7 +303,8 @@ fun SessionsScreen(
             }
         }
         StatusBarScrim(list)
-        SessionsSearchBar(
+        DeskTopBar(
+            fill = MaterialTheme.colorScheme.background.copy(alpha = if (atTop) 0f else 1f),
             onSearch = onSearch,
             onSettings = onSettings,
             account = model.accountName,
@@ -437,43 +384,14 @@ private fun LazyListScope.group(
 ) {
     if (title != null) {
         item("h-$id") {
-            var open by remember { mutableStateOf(false) }
-            Box(Modifier.animateItem()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            onClick = { onToggle?.invoke() },
-                            onLongClick = if (menu.isNotEmpty()) ({ open = true }) else null,
-                        )
-                        .padding(start = 28.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Spacer(Modifier.width(8.dp))
-                        Text("${rows.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (menu.isNotEmpty()) {
-                        IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
-                            ZIcon(ZIcons.More, "$title options", Modifier.size(18.dp))
-                        }
-                    }
-                    if (onToggle != null) {
-                        IconButton(onClick = onToggle, modifier = Modifier.size(32.dp)) {
-                            ZIcon(if (collapsed) ZIcons.ChevronDown else ZIcons.ChevronUp, if (collapsed) "Expand" else "Collapse", Modifier.size(18.dp))
-                        }
-                    }
-                }
-                Box(Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 20.dp)) { ActionMenu(open, { open = false }, menu) }
-            }
+            DeskGroupHeader(title, rows.size, collapsed, onToggle, menu, Modifier.animateItem())
         }
     } else {
         item("h-$id") { Spacer(Modifier.height(8.dp)) }
     }
     val (shown, toggle) = groupRows(rows, collapsed, cappable = onExpand != null, expanded)
     itemsIndexed(shown, key = { _, r -> "$id/${r.id}" }) { i, row ->
-        Box(Modifier.animateItem().padding(horizontal = 16.dp).padding(bottom = ListItemDefaults.SegmentedGap)) {
+        Box(Modifier.animateItem().padding(horizontal = 8.dp).padding(bottom = ListItemDefaults.SegmentedGap)) {
             SwipeableSessionRow(row, i, shown.size, actions)
         }
     }
@@ -491,7 +409,7 @@ private fun LazyListScope.group(
 private fun SwipeableSessionRow(row: SessionRow, index: Int, count: Int, actions: RowActions) {
     val state = rememberSwipeToDismissBoxState()
     val scope = rememberCoroutineScope()
-    val shape = segmentedShapes(index, count).shape
+    val shape = Desk.control
     SwipeToDismissBox(
         state = state,
         onDismiss = {
@@ -506,7 +424,8 @@ private fun SwipeableSessionRow(row: SessionRow, index: Int, count: Int, actions
         },
         backgroundContent = {
             val pinning = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Surface(
+            // The rows are see-through: at rest nothing may sit behind them.
+            if (state.dismissDirection != SwipeToDismissBoxValue.Settled) Surface(
                 Modifier.fillMaxSize(),
                 shape = shape,
                 color = if (pinning) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
@@ -539,37 +458,24 @@ fun SessionItem(row: SessionRow, index: Int, count: Int, actions: RowActions) {
     var renaming by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val model = actions.model
+    val belled by model.alerts.on.collectAsState()
+    val toggleBell = rememberBellToggle(model)
     Box {
-        SegmentedListItem(
+        DeskSessionRow(
+            row,
+            selected = row.id == actions.selected,
+            belled = row.id in belled,
             onClick = { actions.onOpen(row.id) },
             onLongClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 menu = true
             },
-            shapes = segmentedShapes(index, count),
-            colors = ListItemDefaults.segmentedColors(
-                containerColor = if (row.id == actions.selected) MaterialTheme.colorScheme.secondaryContainer else cardColor(),
-            ),
-            leadingContent = { HarnessTile(row) },
-            supportingContent = { Subline(row) },
-            trailingContent = {
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatusLabel(row)
-                    row.pullRequest?.let { PrBadge(it.number, it.state) }
-                }
-            },
-        ) {
-            Text(
-                row.title,
-                style = if (row.unseen) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
         ActionMenu(
             menu,
             { menu = false },
             listOf(
+                MenuAction("Notify me", ZIcons.Bell, checked = row.id in belled) { toggleBell(row.id) },
                 MenuAction(if (row.pinned) "Unpin" else "Pin", ZIcons.Pin) { model.setPinned(row.id, !row.pinned) },
                 MenuAction("Move to section…", ZIcons.Folder) { moving = true },
                 MenuAction("Rename…", ZIcons.Rename) { renaming = true },
@@ -596,9 +502,9 @@ fun SessionItem(row: SessionRow, index: Int, count: Int, actions: RowActions) {
 fun HarnessTile(row: SessionRow) {
     val tone = ProjectColors.color(row.colorIndex(), LocalDarkTheme.current)
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(tone.copy(alpha = if (LocalDarkTheme.current) 0.18f else 0.12f)),
+        Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(tone.copy(alpha = if (LocalDarkTheme.current) 0.18f else 0.12f)),
         contentAlignment = Alignment.Center,
-    ) { HarnessMark(row.harness, 24.dp, tint = MaterialTheme.colorScheme.onSurface) }
+    ) { HarnessMark(row.harness, 17.dp, tint = MaterialTheme.colorScheme.onSurface) }
 }
 
 internal fun waitingLine(row: SessionRow): String? = waitingParts(row)?.let { (first, more) -> first + more }
@@ -607,39 +513,6 @@ internal fun waitingParts(row: SessionRow): Pair<String, String>? {
     val first = row.waitingOn.firstOrNull() ?: return null
     val more = row.waitingOn.size - 1
     return "Waiting on $first" to if (more > 0) " (+$more more)" else ""
-}
-
-@Composable
-private fun Subline(row: SessionRow) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val waiting = waitingParts(row)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val project = row.project
-        if (project != null) {
-            ProjectTile(project.name, project.colorIndex.toInt(), 16.dp)
-            Spacer(Modifier.width(6.dp))
-        }
-        if (waiting != null) {
-            val (first, more) = waiting
-            Text(first, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (more.isNotEmpty()) Text(more, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, softWrap = false)
-            return@Row
-        }
-        Text(
-            project?.name ?: row.deviceName ?: "No project",
-            style = MaterialTheme.typography.bodyMedium,
-            color = muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        row.branch?.takeIf { it.isNotEmpty() }?.let { branch ->
-            Spacer(Modifier.width(10.dp))
-            ZIcon(ZIcons.Branch, null, Modifier.size(14.dp), tint = muted.copy(alpha = 0.7f))
-            Spacer(Modifier.width(3.dp))
-            Text(branch, style = MaterialTheme.typography.bodyMedium, color = muted.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }
 
 @Composable

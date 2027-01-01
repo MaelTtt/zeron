@@ -127,7 +127,7 @@ pub(crate) mod geom {
     pub const GAP_HEADING: f32 = 22.0;
     pub const BUBBLE_PAD_X: f32 = 15.0;
     pub const BUBBLE_PAD_Y: f32 = 10.0;
-    pub const BUBBLE_RADIUS: f32 = 20.0;
+    pub const BUBBLE_RADIUS: f32 = 12.0;
     pub const FADE: f32 = 28.0;
     pub const BUBBLE_FOLD_LINES: usize = 8;
     pub const BUBBLE_FOLD_SHOW: usize = 6;

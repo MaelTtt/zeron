@@ -1,4 +1,5 @@
 mod fixtures;
+mod git;
 mod png;
 mod terminal;
 mod transcripts;
@@ -67,6 +68,7 @@ pub(crate) struct DemoHost {
     cancel: Mutex<Option<CancellationToken>>,
     terminals: terminal::DemoTerminals,
     forks: Mutex<HashMap<String, String>>,
+    repos: Mutex<HashMap<String, git::DemoRepo>>,
 }
 
 fn doc_err(err: zeron_doc::DocError) -> ClientError {
@@ -89,6 +91,7 @@ impl DemoHost {
             cancel: Mutex::new(None),
             terminals: terminal::DemoTerminals::default(),
             forks: Mutex::new(HashMap::new()),
+            repos: Mutex::new(HashMap::new()),
         })
     }
 

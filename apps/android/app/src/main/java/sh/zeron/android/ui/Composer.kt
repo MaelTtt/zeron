@@ -369,7 +369,7 @@ private fun SessionChips(client: CoreClient, c: ComposerState, row: SessionRow?,
 @Composable
 fun StatusBanner(text: String, action: Pair<String, () -> Unit>?) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = Desk.control,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

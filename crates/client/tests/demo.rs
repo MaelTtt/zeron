@@ -709,3 +709,33 @@ fn delegation_lists_its_children_as_subagents_and_answers_them_in_their_own_chat
 
     assert!(session.composer().live.can_interrupt);
 }
+
+#[test]
+fn a_demo_checkout_stages_commits_and_pushes() {
+    use zeron_client::{ClientError, DiffScope};
+    use zeron_proto::{ChatGitAction, ChatGitStage};
+    let (client, _dir) = demo(fast());
+    let chat = "chat-veil";
+    zeron_client::runtime::shared().block_on(async {
+        let before = client.git_status(chat).await.unwrap();
+        assert_eq!(before.branch.as_deref(), Some("veil-fade"));
+        let diff = client.git_diff(chat, &before.root, &DiffScope::Working).await.unwrap();
+        assert_eq!(diff.files.len(), before.files.len());
+        let left = before.files.iter().filter(|f| f.stage == ChatGitStage::None).count();
+
+        let commit = |message: &str| ChatGitAction::Commit { message: message.into(), amend: false };
+        client.run_git(chat, commit("Fade lines in\n\nWhy.")).await.unwrap();
+        let after = client.git_status(chat).await.unwrap();
+        assert_eq!((after.files.len(), after.ahead), (left, before.ahead + 1));
+        assert_ne!(after.revision, before.revision);
+        let page = client.git_history(chat, "", false, 0, 5).await.unwrap();
+        assert_eq!(page.commits[0].subject, "Fade lines in");
+        assert_eq!(page.next_cursor, Some(5));
+        assert_eq!(client.git_commit(chat, &page.commits[0].sha).await.unwrap().body, "Why.");
+
+        let refused = client.run_git(chat, commit("Again")).await;
+        assert!(matches!(refused, Err(ClientError::HostError(words)) if words.starts_with("nothing_staged: ")));
+        client.run_git(chat, ChatGitAction::Push).await.unwrap();
+        assert_eq!(client.git_status(chat).await.unwrap().ahead, 0);
+    });
+}

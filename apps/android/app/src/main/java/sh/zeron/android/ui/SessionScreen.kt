@@ -250,30 +250,32 @@ fun SessionScreen(
     var overflow by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
-    val scrolled by remember { derivedStateOf { transcript.offset > 1f } }
-    val headerColor by animateColorAsState(
-        if (scrolled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background,
-        MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "header",
-    )
+    val git = remember(core, chatId, row?.project != null || row?.branch != null) {
+        if (row?.project != null || row?.branch != null) model.git(chatId) else null
+    }
+    var gitTab by androidx.compose.runtime.saveable.rememberSaveable(chatId) { mutableStateOf<GitTab?>(null) }
+    val running = row?.indicator == uniffi.zeron_core.ChatIndicator.WORKING
+    LaunchedEffect(git, running) { git?.peek() }
+    LaunchedEffect(chatId) { GitTab.entries.firstOrNull { it.name.equals(openCompanion, ignoreCase = true) }?.let { gitTab = it } }
+    androidx.activity.compose.BackHandler(gitTab != null) { gitTab = null }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Surface(color = headerColor) {
+        Column {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TonalCircleButton(ZIcons.Back, "Back", onClick = onBack, container = MaterialTheme.colorScheme.surfaceContainerHighest)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(headerTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMediumEmphasized)
-                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlatIconButton(ZIcons.Back, "Back", onBack)
+                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                    Text(headerTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Desk.title.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold))
+                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Desk.detail, color = Desk.quiet)
                 }
                 if (sh.zeron.android.voice.rememberVoiceVisible(model.voice)) {
-                    sh.zeron.android.voice.VoiceHeaderButton(model.voice, onOpenStage = onOpenVoice, onOpenSettings = onVoiceSettings)
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                    sh.zeron.android.voice.VoiceHeaderButton(model.voice, onOpenStage = onOpenVoice, onOpenSettings = onVoiceSettings, size = 40.dp, container = Color.Transparent)
                 }
+                BellButton(model, chatId)
                 androidx.compose.material3.BadgedBox(
                     badge = {
                         if (companions.askingAgents > 0) {
@@ -283,11 +285,10 @@ fun SessionScreen(
                         }
                     },
                 ) {
-                    TonalCircleButton(ZIcons.Companions, "Agents, side chats and terminals", onClick = { onShowCompanions?.invoke(null) ?: run { showCompanions = true } }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+                    FlatIconButton(ZIcons.Companions, "Agents, side chats and terminals", { onShowCompanions?.invoke(null) ?: run { showCompanions = true } })
                 }
-                androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
                 Box {
-                    TonalCircleButton(ZIcons.More, "More", onClick = { overflow = true }, container = MaterialTheme.colorScheme.surfaceContainerHighest)
+                    FlatIconButton(ZIcons.More, "More", { overflow = true })
                     GroupedActionMenu(
                         overflow,
                         { overflow = false },
@@ -312,8 +313,29 @@ fun SessionScreen(
                     )
                 }
             }
+            if (git != null) {
+                DeskTabs(
+                    listOf(
+                        DeskTabItem("Chat", ZIcons.Chat, gitTab == null) { gitTab = null },
+                        DeskTabItem("Changes", ZIcons.Diff, gitTab == GitTab.Changes, git.status?.files?.size ?: 0) { gitTab = GitTab.Changes },
+                        DeskTabItem("History", ZIcons.Commit, gitTab == GitTab.History) { gitTab = GitTab.History },
+                    ),
+                    Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
+                )
+            }
+            DeskRule()
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val device = row?.deviceName ?: "its computer"
+        if (git != null && gitTab != null) {
+            val pane = Modifier.weight(1f).fillMaxWidth()
+            when (gitTab) {
+                GitTab.Changes -> ChangesPane(model, git, device, running, onNoted = {
+                    gitTab = null
+                    if (composer.openInput != null) model.toast("Your note is in the message box, under this question")
+                }, modifier = pane)
+                else -> HistoryPane(model, git, device, pane)
+            }
+        } else Box(Modifier.weight(1f).fillMaxWidth()) {
             val density = LocalDensity.current
             var stack by remember { mutableStateOf(0.dp) }
             // Rest the last row just above the fade (FADE, not the gradient's

@@ -43,6 +43,20 @@ already has the link.
 
 `zeron unlink` takes a computer off the server. Its sessions stay on the server.
 
+## Notifications on the phone
+
+Tap the bell in a chat, or hold a chat in the list and tap "Notify me". The
+phone then tells you when that chat asks something or finishes. "Turn off", on
+the list or in the ongoing notification, stops all of them.
+
+The phone keeps its own connection to your server for this, since Google's push
+service only works with Zeron's. That has three effects:
+
+- A small ongoing notification shows while a bell is on.
+- The phone has to stay on the tailnet.
+- Zeron asks to be left out of battery optimization. Some phone makers have an
+  extra battery setting that also needs turning off for Zeron.
+
 ## Updates
 
 A push to `main` builds one release for everything:

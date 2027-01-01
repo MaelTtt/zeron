@@ -1,5 +1,6 @@
 mod cloud;
 pub(crate) mod companions;
+mod git;
 mod providers;
 pub use providers::UsageWindowInfo;
 mod session;

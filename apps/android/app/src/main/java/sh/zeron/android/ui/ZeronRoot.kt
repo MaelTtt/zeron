@@ -467,7 +467,17 @@ private fun androidx.compose.foundation.layout.BoxScope.Toasts(model: AppModel, 
         Routes.WELCOME -> 120.dp
         else -> 16.dp
     }
-    SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = inset))
+    SnackbarHost(host, Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = inset)) {
+        val scheme = MaterialTheme.colorScheme
+        androidx.compose.material3.Snackbar(
+            it,
+            shape = Desk.card,
+            containerColor = scheme.surfaceContainerHighest,
+            contentColor = scheme.onSurface,
+            actionColor = scheme.primary,
+            dismissActionContentColor = scheme.onSurfaceVariant,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -483,17 +493,8 @@ private fun Home(
     onVoice: () -> Unit,
     onVoiceSettings: () -> Unit,
 ) {
-    var fabExpanded by rememberSaveable { mutableStateOf(true) }
-    val fabScroll = remember {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-                if (available.y < -4f) fabExpanded = false else if (available.y > 4f) fabExpanded = true
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.fillMaxSize().nestedScroll(fabScroll)) {
+        Box(Modifier.fillMaxSize()) {
             SessionsScreen(
                 model,
                 onOpen = open,
@@ -514,12 +515,9 @@ private fun Home(
                 },
             )
         }
-        ExtendedFloatingActionButton(
-            text = { Text("New session") },
-            icon = { ZIcon(ZIcons.NewSession, null, Modifier.size(24.dp)) },
-            onClick = onNew,
-            expanded = fabExpanded,
-            modifier = Modifier
+        NewSessionButton(
+            onNew,
+            Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(16.dp),

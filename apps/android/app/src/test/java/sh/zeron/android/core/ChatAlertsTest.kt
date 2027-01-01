@@ -1,0 +1,37 @@
+package sh.zeron.android.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import uniffi.zeron_core.ChatIndicator.AWAITING_INPUT
+import uniffi.zeron_core.ChatIndicator.COMPLETED
+import uniffi.zeron_core.ChatIndicator.ERRORED
+import uniffi.zeron_core.ChatIndicator.IDLE
+import uniffi.zeron_core.ChatIndicator.WAITING
+import uniffi.zeron_core.ChatIndicator.WORKING
+
+class ChatAlertsTest {
+    @Test fun aQuestionIsSaidWhateverCameBefore() {
+        for (before in listOf(WORKING, WAITING, IDLE, COMPLETED)) assertEquals(ChatAlert.Asks, alertFor(before, AWAITING_INPUT))
+    }
+
+    @Test fun theEndOfARunIsSaid() {
+        for (before in listOf(WORKING, WAITING, AWAITING_INPUT)) {
+            assertEquals(ChatAlert.Finished, alertFor(before, COMPLETED))
+            assertEquals(ChatAlert.Finished, alertFor(before, IDLE))
+            assertEquals(ChatAlert.Failed, alertFor(before, ERRORED))
+        }
+    }
+
+    @Test fun nothingIsSaidWhenNothingHappened() {
+        assertNull(alertFor(null, AWAITING_INPUT))
+        assertNull(alertFor(null, COMPLETED))
+        assertNull(alertFor(AWAITING_INPUT, AWAITING_INPUT))
+        assertNull(alertFor(COMPLETED, IDLE))
+        assertNull(alertFor(IDLE, ERRORED))
+    }
+
+    @Test fun startingOrGoingBackToWorkIsSilent() {
+        for (before in listOf(IDLE, COMPLETED, AWAITING_INPUT, WAITING)) assertNull(alertFor(before, WORKING))
+    }
+}

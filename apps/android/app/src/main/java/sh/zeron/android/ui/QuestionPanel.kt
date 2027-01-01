@@ -106,7 +106,7 @@ fun QuestionPanel(input: InputRequest, onSubmit: (List<UserInputAnswer>) -> Unit
     }
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(14.dp),
         color = composerContainer(),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).testTag("question-panel"),
@@ -140,7 +140,7 @@ fun QuestionPanel(input: InputRequest, onSubmit: (List<UserInputAnswer>) -> Unit
                             singleLine = !q.multiline,
                             minLines = if (q.multiline) 5 else 1,
                             maxLines = if (q.multiline) 10 else 1,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(10.dp),
                             keyboardOptions = KeyboardOptions(imeAction = if (q.multiline) ImeAction.Default else ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { advance() }),
                             modifier = Modifier.fillMaxWidth().testTag(if (q.multiline) "question-editor" else "question-other"),
@@ -153,7 +153,7 @@ fun QuestionPanel(input: InputRequest, onSubmit: (List<UserInputAnswer>) -> Unit
                         Button(
                             onClick = ::advance,
                             enabled = answered(current) && !submitted,
-                            shapes = ButtonDefaults.shapes(),
+                            shapes = ButtonDefaults.shapes(Desk.control, Desk.small),
                             modifier = Modifier.testTag("question-next"),
                         ) {
                             Text(if (index == items.size - 1) "Submit" else "Next")
@@ -182,7 +182,7 @@ private fun OptionRow(index: Int, label: String, selected: Boolean, multi: Boole
     val accent = MaterialTheme.colorScheme.primary
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         color = if (selected) accent.copy(alpha = 0.12f) else chipContainer(),
         contentColor = if (selected) accent else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().testTag("question-option-$index"),

@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 
 private val ZeronLight = lightColorScheme(
     primary = Color(0xFF6F4BB8),
@@ -140,7 +142,7 @@ private fun zeronTypography(): Typography {
         titleLarge = base.titleLarge.w(FontWeight.SemiBold, -0.2f),
         titleMedium = base.titleMedium.w(FontWeight.Medium),
         titleSmall = base.titleSmall.w(FontWeight.Medium),
-        bodyLarge = base.bodyLarge.geist().copy(fontSize = 16.5.sp, lineHeight = 24.sp, letterSpacing = 0.sp),
+        bodyLarge = base.bodyLarge.geist().copy(fontSize = 15.sp, lineHeight = 22.sp, letterSpacing = 0.sp),
         bodyMedium = base.bodyMedium.geist().copy(letterSpacing = 0.sp),
         bodySmall = base.bodySmall.geist().copy(letterSpacing = 0.sp),
         labelLarge = base.labelLarge.w(FontWeight.Medium, 0f),
@@ -155,7 +157,7 @@ private fun zeronTypography(): Typography {
         titleLargeEmphasized = base.titleLarge.w(FontWeight.Bold, -0.2f),
         titleMediumEmphasized = base.titleMedium.w(FontWeight.SemiBold),
         titleSmallEmphasized = base.titleSmall.w(FontWeight.SemiBold),
-        bodyLargeEmphasized = base.bodyLarge.w(FontWeight.Medium, 0f).copy(fontSize = 16.5.sp, lineHeight = 24.sp),
+        bodyLargeEmphasized = base.bodyLarge.w(FontWeight.Medium, 0f).copy(fontSize = 15.sp, lineHeight = 22.sp),
         bodyMediumEmphasized = base.bodyMedium.w(FontWeight.Medium, 0f),
         bodySmallEmphasized = base.bodySmall.w(FontWeight.Medium, 0f),
         labelLargeEmphasized = base.labelLarge.w(FontWeight.SemiBold, 0f),
@@ -163,6 +165,14 @@ private fun zeronTypography(): Typography {
         labelSmallEmphasized = base.labelSmall.w(FontWeight.SemiBold, 0f),
     )
 }
+
+private val shapes = androidx.compose.material3.Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(18.dp),
+)
 
 enum class ThemeMode { System, Light, Dark }
 
@@ -189,7 +199,8 @@ fun ZeronTheme(appearance: Appearance = Appearance(), content: @Composable () ->
     CompositionLocalProvider(LocalDarkTheme provides dark) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = MotionScheme.standard(),
+            shapes = shapes,
             typography = typography,
             content = content,
         )

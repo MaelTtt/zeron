@@ -74,6 +74,8 @@ class TranscriptActions(
     val act: (String) -> Unit = {},
 )
 
+/** The layout's text is set for iOS; here it is closer to the desktop's. */
+private const val DENSER = 0.92f
 private const val OVERSCAN = 700f
 private const val BAND = 256f
 
@@ -141,7 +143,7 @@ fun Transcript(state: TranscriptState, actions: TranscriptActions, modifier: Mod
     ) {
         val widthDp = maxWidth.value
         val heightDp = maxHeight.value
-        state.setViewport(widthDp, heightDp, density.fontScale)
+        state.setViewport(widthDp, heightDp, density.fontScale * DENSER)
         val frame = state.frame ?: return@BoxWithConstraints
         if (frame.styleCount().toInt() != state.fonts.count) state.fonts.update(frame.styles(), d)
 
