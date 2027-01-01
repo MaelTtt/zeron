@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import sh.zeron.android.core.AppModel
+import sh.zeron.android.core.AppUpdate
 import sh.zeron.android.design.ThemeMode
 import sh.zeron.android.design.ZIcon
 import sh.zeron.android.design.ZIcons
@@ -245,13 +246,23 @@ fun SettingsScreen(
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 val newer by model.update.newer.collectAsState()
+                val look by model.update.look.collectAsState()
                 SegmentedListItem(
-                    onClick = { model.update.download() },
+                    onClick = { if (newer != null) model.update.download() else model.update.checkNow() },
                     shapes = segmentedShapes(0, 2),
                     colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
                     leadingContent = { IconTile(if (newer != null) ZIcons.ArrowDown else ZIcons.Info) },
                     supportingContent = { Text("Zeron for Android ${model.update.current} · core ${coreVersion()}") },
-                ) { Text(newer?.let { "Download Zeron $it" } ?: "Version") }
+                ) {
+                    Text(
+                        newer?.let { "Download Zeron $it" } ?: when (look) {
+                            AppUpdate.Look.Idle -> "Check for updates"
+                            AppUpdate.Look.Looking -> "Checking for updates…"
+                            AppUpdate.Look.UpToDate -> "Up to date"
+                            AppUpdate.Look.Unreachable -> "Couldn't check for updates"
+                        },
+                    )
+                }
                 SegmentedListItem(
                     onClick = { if (model.isDemo) model.signOut() else confirmSignOut = true },
                     shapes = segmentedShapes(1, 2),
