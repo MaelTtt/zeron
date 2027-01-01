@@ -26,7 +26,7 @@ fi
 git merge --no-ff --no-commit "$commit" || true
 
 # Upstream's workflows publish to Zeron's own infrastructure: none run here.
-git ls-files .github/workflows | grep -v '/fork-' | sort -u | xargs -r git rm -rqf --
+git ls-files .github/workflows | sed '/\/fork-/d' | sort -u | xargs -r git rm -rqf --
 
 conflicts="$(git diff --name-only --diff-filter=U)"
 others="$(grep -vE '(^|/)Cargo\.lock$' <<<"$conflicts" || true)"
