@@ -75,4 +75,24 @@ through them, to the files on your linked machines.
 It also names the workspace. A new token starts a new, empty workspace, and the
 sessions of the old one no longer show. Change it only if it leaked.
 
-Backups of the synced data are in `~/zeron-edge/backups`.
+## Restore a backup
+
+The last five copies of the synced data are in `~/zeron-edge/backups`:
+
+```bash
+cd ~/zeron-edge
+systemctl --user stop zeron-edge
+mv data data.old
+tar -xzf backups/<file>.tgz
+systemctl --user start zeron-edge
+```
+
+## Known limits
+
+- Traffic is plain HTTP. That is safe only inside the tailnet, so don't expose
+  the port to your LAN or the internet.
+- Cloud machines and billing need Zeron's own servers.
+- Publishing a plugin you signed needs a zeron.sh sign-in. The engine logs
+  `signing key not registered yet error=StepUp`, which is harmless.
+- The engine needs ALSA. If it stops with `libasound.so.2: cannot open shared
+  object file`, run `sudo apt install libasound2t64`.
