@@ -12,6 +12,7 @@ end)
 M.open = ui.state("selfhost_open", false)
 local source = ui.state("selfhost_source", "")
 local failure = ui.state("selfhost_failure", nil :: string?)
+local refused = ui.state("selfhost_refused", "")
 local busy = ui.state("selfhost_busy", false)
 
 function M.ask()
@@ -26,8 +27,10 @@ local function link()
 	end
 	busy:set(true)
 	failure:set(nil)
+	local tried = source:peek()
 	ui.call("account.link", wanted):after(function() end, function(err: any)
 		busy:set(false)
+		refused:set(tried)
 		failure:set(err.message)
 	end)
 end
@@ -69,7 +72,7 @@ function M.dialog(): Node
 			w_full = true,
 			autofocus = true,
 			error = function(): string?
-				return failure:get()
+				return if source:get() == refused:get() then failure:get() else nil
 			end,
 			on_commit = link,
 		},

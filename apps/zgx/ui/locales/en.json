@@ -3735,7 +3735,7 @@
     "selfhost": {
       "open": "Use my own server",
       "title": "Use your own server",
-      "body": "No account needed. Enter the server as you'd reach it over SSH, or paste a link from `zeron pair`. Zeron then reopens.",
+      "body": "No account needed. Enter the server as you'd reach it over SSH, or paste the link “zeron pair” prints. Zeron then reopens.",
       "field": "Server or link",
       "confirm": "Link this computer",
       "linked": "Your own server",
