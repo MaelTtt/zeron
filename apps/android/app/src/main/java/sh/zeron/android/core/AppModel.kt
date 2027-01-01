@@ -35,11 +35,13 @@ import uniffi.zeron_core.ClientListener
 import uniffi.zeron_core.Connectivity
 import uniffi.zeron_core.CoreClient
 import uniffi.zeron_core.CoreConfig
+import uniffi.zeron_core.CoreException
 import uniffi.zeron_core.Credentials
 import uniffi.zeron_core.DemoFixture
 import uniffi.zeron_core.DemoOptions
 import uniffi.zeron_core.NewSession
 import uniffi.zeron_core.SandboxLevel
+import uniffi.zeron_core.SelfHostLink
 import uniffi.zeron_core.SendRequest
 import uniffi.zeron_core.BusyPolicy
 import uniffi.zeron_core.SessionRow
@@ -52,7 +54,9 @@ import uniffi.zeron_core.authExchangeCode
 import uniffi.zeron_core.authListOrgs
 import uniffi.zeron_core.authProductionEdgeUrl
 import uniffi.zeron_core.authRefresh
+import uniffi.zeron_core.checkSelfHostLink
 import uniffi.zeron_core.parseAuthCallback
+import uniffi.zeron_core.parseSelfHostLink
 import uniffi.zeron_core.workosAuthorizeUrl
 import java.io.File
 import java.util.UUID
@@ -221,7 +225,10 @@ class AppModel(private val app: Application) {
         when {
             options.dev != null -> start(Credentials.Dev(options.dev.first, options.dev.second))
             options.demo || options.route != null && stored == null -> start(Credentials.Demo(demoOptions()))
-            stored != null -> start(stored)
+            stored != null -> {
+                linkedEdge = credentials.storedEdge()
+                start(stored)
+            }
         }
         scope.launch {
             while (true) {
@@ -247,7 +254,10 @@ class AppModel(private val app: Application) {
     private fun claimCoreDir(credentials: Credentials) {
         val owner = when (credentials) {
             is Credentials.WorkOs -> "${credentials.userId}/${credentials.orgId}"
-            is Credentials.Dev -> "${credentials.userId}/${credentials.orgId}"
+            // The user id is the workspace secret here, so only its digest is written.
+            is Credentials.Dev -> "selfhost/" + java.security.MessageDigest.getInstance("SHA-256")
+                .digest("$edgeUrl ${credentials.userId}@${credentials.orgId}".toByteArray())
+                .joinToString("") { "%02x".format(it) }
             is Credentials.Demo -> return
         }
         val marker = File(coreDir, ".owner")
@@ -273,6 +283,7 @@ class AppModel(private val app: Application) {
         return try {
             val client = CoreClient(config, credentials, listener)
             if (credentials is Credentials.WorkOs) this.credentials.store(credentials)
+            if (credentials is Credentials.Dev) linkedEdge?.let { this.credentials.store(credentials, it) }
             _client.value = client
             client.setNetworkOnline(networkPath.online)
             refreshWorkspace()
@@ -290,7 +301,60 @@ class AppModel(private val app: Application) {
         start(Credentials.Demo(demoOptions()))
     }
 
-    val edgeUrl: String get() = launch.edge ?: authProductionEdgeUrl()
+    private var linkedEdge: String? = null
+
+    val selfHosted: Boolean get() = linkedEdge != null && !isDemo
+
+    val edgeUrl: String get() = launch.edge ?: linkedEdge ?: authProductionEdgeUrl()
+
+    val update = AppUpdate(app, scope)
+
+    val pendingLink = MutableStateFlow<SelfHostLink?>(null)
+    val linking = MutableStateFlow(false)
+    val linkError = MutableStateFlow<String?>(null)
+
+    fun offerLink(text: String) {
+        if (linking.value) return
+        val link = parseSelfHostLink(text)
+        if (link == null) {
+            signInError.value = "This Zeron link is incomplete."
+            return
+        }
+        linkError.value = null
+        pendingLink.value = link
+    }
+
+    fun dismissLink() {
+        pendingLink.value = null
+        linkError.value = null
+    }
+
+    fun acceptLink() {
+        val link = pendingLink.value ?: return
+        if (!linking.compareAndSet(expect = false, update = true)) return
+        linkError.value = null
+        scope.launch {
+            try {
+                checkSelfHostLink(link)
+                if (_client.value != null) signOutLocally(forget = true)
+                linkedEdge = link.edgeUrl
+                credentials.profile = CredentialStore.Profile()
+                if (start(Credentials.Dev(link.userId, link.orgId))) {
+                    signInError.value = null
+                    pendingLink.value = null
+                } else {
+                    linkedEdge = null
+                    linkError.value = "Couldn't open the workspace. Try again."
+                }
+            } catch (e: CoreException.Auth) {
+                linkError.value = "The server refused this link. Run “zeron pair” again for a current one."
+            } catch (e: CoreException) {
+                linkError.value = "Couldn't reach the server. Is Tailscale connected on this phone?"
+            } finally {
+                linking.value = false
+            }
+        }
+    }
 
     private val deviceId: String
         get() {
@@ -376,6 +440,7 @@ class AppModel(private val app: Application) {
         _connectivity.value = null
         if (!wasDemo) {
             credentials.clear()
+            linkedEdge = null
             if (forget) coreDir.deleteRecursively()
         }
         lastDraft = NewSessionDraft()
@@ -387,11 +452,12 @@ class AppModel(private val app: Application) {
         get() = when {
             isDemo -> "Demo"
             _client.value == null -> "Signed out"
+            selfHosted -> "Self-hosted"
             else -> credentials.profile.let { it.name ?: it.email ?: "Signed in" }
         }
 
     val accountDetail: String
-        get() = if (isDemo) "Offline demo workspace" else credentials.profile.let { p ->
+        get() = if (isDemo) "Offline demo workspace" else if (selfHosted) edgeUrl.substringAfter("://") else credentials.profile.let { p ->
             listOfNotNull(if (p.name != null) p.email else null, p.orgName).joinToString(" · ").ifEmpty { "Zeron account" }
         }
 
@@ -439,6 +505,7 @@ class AppModel(private val app: Application) {
         endDeliveryHold()
         _client.value?.onForeground()
         refreshWorkspace()
+        update.check()
     }
 
     private var lastDeliveryActivity = 0L

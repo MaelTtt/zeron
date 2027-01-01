@@ -41,6 +41,7 @@
                 <data android:host="voice" />
                 <data android:host="signed-in" />
                 <data android:host="cloud" />
+                <data android:host="link" />
             </intent-filter>
         </activity>
         <activity

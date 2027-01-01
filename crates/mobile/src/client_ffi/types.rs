@@ -202,6 +202,33 @@ impl From<zc::auth::AuthUser> for AuthUser {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SelfHostLink {
+    pub edge_url: String,
+    pub user_id: String,
+    pub org_id: String,
+}
+
+impl From<zc::auth::SelfHostLink> for SelfHostLink {
+    fn from(l: zc::auth::SelfHostLink) -> Self {
+        Self {
+            edge_url: l.edge_url,
+            user_id: l.user_id,
+            org_id: l.org_id,
+        }
+    }
+}
+
+impl From<SelfHostLink> for zc::auth::SelfHostLink {
+    fn from(l: SelfHostLink) -> Self {
+        Self {
+            edge_url: l.edge_url,
+            user_id: l.user_id,
+            org_id: l.org_id,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AuthOrg {
     pub id: String,

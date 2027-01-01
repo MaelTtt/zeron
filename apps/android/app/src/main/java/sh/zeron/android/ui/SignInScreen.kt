@@ -28,6 +28,9 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +48,7 @@ fun SignInScreen(model: AppModel) {
     val context = LocalContext.current
     val error by model.signInError.collectAsState()
     val orgs by model.orgChoice.collectAsState()
+    var pasting by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -68,28 +72,39 @@ fun SignInScreen(model: AppModel) {
         )
         Spacer(Modifier.height(48.dp))
         Button(
+            onClick = { pasting = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
+            shapes = ButtonDefaults.shapes(),
+            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+        ) {
+            Text("Use my own server", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
             onClick = {
                 val url = model.beginSignIn()
                 CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
             shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
         ) {
-            Text("Sign in", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+            Text("Sign in to Zeron", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { model.startDemo() },
-            modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Text("Explore the demo", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
-        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { model.startDemo() }) { Text("Explore the demo") }
         error?.let {
             Spacer(Modifier.height(20.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
+    }
+    if (pasting) {
+        PasteLinkDialog(
+            onLink = {
+                pasting = false
+                model.offerLink(it)
+            },
+            onDismiss = { pasting = false },
+        )
     }
     orgs?.let { (list, choice) ->
         AlertDialog(

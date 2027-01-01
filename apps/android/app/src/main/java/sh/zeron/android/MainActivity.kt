@@ -95,7 +95,15 @@ class MainActivity : ComponentActivity() {
         if (route?.startsWith("chat:") == true) model.requestOpen(route.removePrefix("chat:"))
         val data = intent?.data ?: return
         if (data.scheme != "zeron") return
-        if (data.host == "callback") model.handleCallback(data.toString()) else model.browser.links.tryEmit(data)
+        when (data.host) {
+            "callback" -> model.handleCallback(data.toString())
+            "link" -> {
+                model.offerLink(data.toString())
+                // A recreated activity gets the same intent again; don't ask twice.
+                intent.data = null
+            }
+            else -> model.browser.links.tryEmit(data)
+        }
     }
 
     override fun onResume() {

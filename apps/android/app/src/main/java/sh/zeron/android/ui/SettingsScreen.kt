@@ -250,19 +250,20 @@ fun SettingsScreen(
         section("About")
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                val newer by model.update.newer.collectAsState()
                 SegmentedListItem(
-                    onClick = {},
+                    onClick = { model.update.download() },
                     shapes = segmentedShapes(0, 2),
                     colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
-                    leadingContent = { IconTile(ZIcons.Info) },
-                    supportingContent = { Text("Zeron for Android · core ${coreVersion()}") },
-                ) { Text("Version") }
+                    leadingContent = { IconTile(if (newer != null) ZIcons.ArrowDown else ZIcons.Info) },
+                    supportingContent = { Text("Zeron for Android ${model.update.current} · core ${coreVersion()}") },
+                ) { Text(newer?.let { "Download Zeron $it" } ?: "Version") }
                 SegmentedListItem(
                     onClick = { if (model.isDemo) model.signOut() else confirmSignOut = true },
                     shapes = segmentedShapes(1, 2),
                     colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
                     leadingContent = { IconTile(ZIcons.Logout, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer) },
-                ) { Text(if (model.isDemo) "Leave demo" else "Sign out", color = MaterialTheme.colorScheme.error) }
+                ) { Text(if (model.isDemo) "Leave demo" else if (model.selfHosted) "Unlink this phone" else "Sign out", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
@@ -272,13 +273,18 @@ fun SettingsScreen(
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmSignOut = false },
             icon = { ZIcon(ZIcons.Logout, null) },
-            title = { Text("Sign out?") },
-            text = { Text("Local drafts stay on this device.") },
+            title = { Text(if (model.selfHosted) "Unlink this phone?" else "Sign out?") },
+            text = {
+                Text(
+                    if (model.selfHosted) "Your sessions stay on your server. Run “zeron pair” on a linked computer to come back."
+                    else "Local drafts stay on this device.",
+                )
+            },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     confirmSignOut = false
                     model.signOut()
-                }) { Text("Sign out", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (model.selfHosted) "Unlink" else "Sign out", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
         )

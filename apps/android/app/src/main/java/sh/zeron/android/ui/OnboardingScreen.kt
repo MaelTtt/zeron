@@ -104,7 +104,9 @@ private enum class OnboardingStep(val label: String) {
 
 private fun onboardingPrefs(context: Context) = context.getSharedPreferences("onboarding", 0)
 
-private fun onboardedKey(model: AppModel): String? = runCatching { model.client.value?.userId() }.getOrNull()?.let { "onboarded:$it" }
+// A self-hosted user id is the workspace secret: keep it out of plain preferences.
+private fun onboardedKey(model: AppModel): String? =
+    if (model.selfHosted) "onboarded:selfhost" else runCatching { model.client.value?.userId() }.getOrNull()?.let { "onboarded:$it" }
 
 fun shouldShowOnboarding(context: Context, model: AppModel): Boolean {
     if (model.client.value == null || model.isDemo) return false

@@ -40,19 +40,19 @@ impl Rgba {
 impl Palette {
     pub fn new(dark: bool) -> Self {
         let pick = |light: u32, night: u32| hex(if dark { night } else { light });
-        let text = pick(0x27272C, 0xE8E8EA);
-        let accent = pick(0x5B43E8, 0x8B7CF6);
+        let text = pick(0x2D2640, 0xEDECEE);
+        let accent = pick(0x6F4BB8, 0xA277FF);
         Self {
             dark,
             text,
-            muted: pick(0x62626A, 0xA9A9AE),
-            faint: pick(0x97979F, 0x6B6B72),
+            muted: pick(0x544B70, 0xC9C5D6),
+            faint: pick(0x8A7FA8, 0x8B869E),
             accent,
             on_accent: hex(0xFFFFFF),
             success: pick(0x15803D, 0x34D399),
             warning: pick(0xA16207, 0xFACC15),
-            danger: pick(0xDC2626, 0xF87171),
-            border: pick(0xE2E2E6, 0x232327),
+            danger: pick(0xB3261E, 0xFF6767),
+            border: pick(0xE2D8F5, 0x2D2640),
             border_strong: text.alpha(0.28),
             wash: text.alpha(0.075),
             chart: chart_series(accent, dark),

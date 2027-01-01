@@ -223,6 +223,59 @@ pub async fn refresh(
     .await
 }
 
+/// What a `zeron://link?edge=…&token=<user>@<org>` address names.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SelfHostLink {
+    pub edge_url: String,
+    pub user_id: String,
+    pub org_id: String,
+}
+
+impl SelfHostLink {
+    pub fn parse(text: &str) -> Option<Self> {
+        let query = text.trim().strip_prefix("zeron://link")?;
+        let query = query.strip_prefix('/').unwrap_or(query).strip_prefix('?')?;
+        let param = |name: &str| {
+            query.split('&').find_map(|pair| {
+                let (key, value) = pair.split_once('=')?;
+                (key == name).then(|| percent_decode(value))
+            })
+        };
+        let edge = reqwest::Url::parse(&param("edge")?).ok()?;
+        let plain = matches!(edge.scheme(), "http" | "https")
+            && edge.host_str().is_some()
+            && edge.username().is_empty()
+            && edge.password().is_none()
+            && edge.query().is_none()
+            && edge.fragment().is_none()
+            && edge.path() == "/";
+        let token = param("token")?;
+        let (user, org) = token.split_once('@')?;
+        let sendable = token.chars().all(|c| c.is_ascii_graphic());
+        (plain && sendable && !user.is_empty() && !org.is_empty()).then(|| Self {
+            edge_url: edge.as_str().trim_end_matches('/').to_owned(),
+            user_id: user.to_owned(),
+            org_id: org.to_owned(),
+        })
+    }
+
+    /// Whether the server answers and takes the token.
+    pub async fn check(&self) -> Result<()> {
+        let url = endpoint(&self.edge_url, "plugin-keys");
+        let token = format!("{}@{}", self.user_id, self.org_id);
+        crate::runtime::run(async move {
+            let response = http()
+                .get(url)
+                .bearer_auth(token)
+                .send()
+                .await
+                .map_err(net)?;
+            check(response).await.map(|_| ())
+        })
+        .await
+    }
+}
+
 pub fn jwt_expiry(jwt: &str) -> Option<i64> {
     let mut segments = jwt.split('.');
     let (_, payload, _) = (segments.next()?, segments.next()?, segments.next()?);
@@ -404,6 +457,27 @@ mod tests {
         assert_eq!(percent_decode("end%41"), "endA");
         assert_eq!(percent_decode("%aé"), "%aé");
         assert_eq!(percent_decode("%"), "%");
+    }
+
+    #[test]
+    fn self_host_links_name_a_bare_server_and_a_token() {
+        let link =
+            SelfHostLink::parse(" zeron://link?edge=http%3A%2F%2F100.64.0.3%3A27640&token=me-1%40home\n")
+                .expect("a link");
+        assert_eq!(link.edge_url, "http://100.64.0.3:27640");
+        assert_eq!((link.user_id.as_str(), link.org_id.as_str()), ("me-1", "home"));
+        for bad in [
+            "https://example.com",
+            "zeron://linked?edge=http://h&token=a@b",
+            "zeron://link?edge=http://h",
+            "zeron://link?edge=ftp://h&token=a@b",
+            "zeron://link?edge=http://u:p@h&token=a@b",
+            "zeron://link?edge=http://h/path&token=a@b",
+            "zeron://link?edge=http://h&token=nobody",
+            "zeron://link?edge=http://h&token=a%0Ab@c",
+        ] {
+            assert!(SelfHostLink::parse(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

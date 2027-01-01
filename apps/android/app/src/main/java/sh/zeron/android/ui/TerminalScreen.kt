@@ -92,7 +92,7 @@ import uniffi.zeron_core.TerminalPhase
 enum class Latch { Off, Once, Locked }
 
 @Composable
-fun terminalBackground(): Color = if (LocalDarkTheme.current) Color(0xFF090909) else Color(0xFFFAFAFB)
+fun terminalBackground(): Color = if (LocalDarkTheme.current) Color(0xFF000000) else Color(0xFFF5F2FA)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable

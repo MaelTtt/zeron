@@ -82,6 +82,7 @@ fun ZeronRoot(model: AppModel) {
                     if (signedIn) MainNav(model) else SignInScreen(model)
                 }
                 sh.zeron.android.voice.VoiceHost(model.voice)
+                ConfirmLinkDialog(model)
             }
         }
     }
@@ -453,6 +454,10 @@ private fun androidx.compose.foundation.layout.BoxScope.Toasts(model: AppModel, 
                 if (result == SnackbarResult.ActionPerformed) toast.run?.invoke()
             }
         }
+    }
+    val newer by model.update.newer.collectAsState()
+    LaunchedEffect(newer) {
+        newer?.let { model.toast("Zeron $it is ready", "Download") { model.update.download() } }
     }
     val entry by nav.currentBackStackEntryAsState()
     val inset = when (entry?.destination?.route) {

@@ -57,12 +57,16 @@ class CredentialStore(context: Context) {
                 json.getString("orgId"),
                 AuthTokens(json.getString("access"), json.getString("refresh")),
             )
-            "dev" -> Credentials.Dev(json.getString("userId"), json.getString("orgId"))
+            "dev" -> Credentials.Dev(json.getString("userId"), json.getString("orgId")).takeIf { json.has("edge") }
             else -> null
         }
     }
 
-    fun store(credentials: Credentials) {
+    /** The server self-hosted credentials belong to; they go nowhere else. */
+    fun storedEdge(): String? =
+        storedJson()?.let { runCatching { JSONObject(it) }.getOrNull() }?.optString("edge")?.ifEmpty { null }
+
+    fun store(credentials: Credentials, edge: String? = null) {
         val json = when (credentials) {
             is Credentials.WorkOs -> JSONObject()
                 .put("kind", "workos")
@@ -70,7 +74,11 @@ class CredentialStore(context: Context) {
                 .put("orgId", credentials.orgId)
                 .put("access", credentials.tokens.accessToken)
                 .put("refresh", credentials.tokens.refreshToken)
-            is Credentials.Dev -> JSONObject().put("kind", "dev").put("userId", credentials.userId).put("orgId", credentials.orgId)
+            is Credentials.Dev -> JSONObject()
+                .put("kind", "dev")
+                .put("userId", credentials.userId)
+                .put("orgId", credentials.orgId)
+                .put("edge", edge ?: return)
             is Credentials.Demo -> return
         }
         prefs.edit().putString("sealed", seal(json.toString())).remove("credentials").apply()

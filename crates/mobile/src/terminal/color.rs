@@ -13,10 +13,10 @@ const ANSI_LIGHT: [u32; 16] = [
     0xb91c1c, 0x15803d, 0x92400e, 0x1d4ed8, 0x7e22ce, 0x155e75, 0x18181b,
 ];
 
-pub const FG_DARK: u32 = 0xe8e8ea;
-pub const FG_LIGHT: u32 = 0x27272c;
-pub const BG_DARK: u32 = 0x090909;
-pub const BG_LIGHT: u32 = 0xfafafb;
+pub const FG_DARK: u32 = 0xedecee;
+pub const FG_LIGHT: u32 = 0x2d2640;
+pub const BG_DARK: u32 = 0x000000;
+pub const BG_LIGHT: u32 = 0xf5f2fa;
 
 pub fn rgb(color: CellColor, dark: bool) -> Option<u32> {
     Some(match color {

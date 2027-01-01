@@ -547,6 +547,16 @@ pub async fn auth_refresh(
 }
 
 #[uniffi::export]
+pub fn parse_self_host_link(text: String) -> Option<SelfHostLink> {
+    zc::auth::SelfHostLink::parse(&text).map(Into::into)
+}
+
+#[uniffi::export]
+pub async fn check_self_host_link(link: SelfHostLink) -> CoreResult<()> {
+    Ok(zc::auth::SelfHostLink::from(link).check().await?)
+}
+
+#[uniffi::export]
 pub fn jwt_expiry(jwt: String) -> Option<i64> {
     zc::auth::jwt_expiry(&jwt)
 }
