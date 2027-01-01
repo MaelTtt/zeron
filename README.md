@@ -1,5 +1,11 @@
 # Zeron
 
+> **This is [MaelTtt's fork](https://github.com/MaelTtt/zeron) of [zeronsh/zeron](https://github.com/zeronsh/zeron).**
+> It syncs through your own server without an account, runs Factory Droid
+> natively, and has a black and violet Android app. Start with
+> [selfhost/README.md](selfhost/README.md). Only Linux and Android are built here.
+> The rest of this page is upstream's, and its download links are too.
+
 Control your coding agents (Claude Code, Codex, Cursor, OpenCode, Devin, Grok, Hermes, Pi, Oh My Pi, Antigravity, Muse Code, fx) locally by default, with optional multi-device sync.
 
 *English | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [Español](README.es.md)*

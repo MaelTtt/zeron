@@ -1,0 +1,63 @@
+name: fork sync
+
+# Merges each new upstream release into main; the push then publishes a fork
+# release. Opens an issue when the merge needs a person.
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: fork-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: The latest Zeron release needs a manual merge
+    steps:
+      # A deploy key, not the workflow's token: that token may not push commits
+      # touching workflow files, and its pushes start no release.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
+      - name: merge
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          code=0
+          scripts/fork/sync.sh > "$RUNNER_TEMP/merge.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/merge.txt"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" = 0 ] || [ "$code" = 2 ]
+      - name: push
+        if: steps.merge.outputs.code == '0'
+        run: |
+          git push origin HEAD:main
+          gh issue list --state open --search "in:title $TITLE" --json number --jq '.[].number' \
+            | xargs -r -n1 gh issue close
+      - name: ask for a hand
+        if: steps.merge.outputs.code == '2'
+        run: |
+          {
+            sed -n '/conflicts in:/,$p' "$RUNNER_TEMP/merge.txt"
+            printf '\nRun `scripts/fork/sync.sh` in a checkout, fix these files, commit and push.\n'
+          } > "$RUNNER_TEMP/issue.md"
+          open="$(gh issue list --state open --search "in:title $TITLE" --json number --jq '.[0].number // empty')"
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
+          fi

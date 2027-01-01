@@ -324,13 +324,11 @@ case "$service" in
     echo "the engine is running with the new version (local-only unless sync is enabled)."
     echo "  systemctl --user status zeron    check the service"
     echo ""
-    echo "optional sync (local sessions stay local):"
-    echo "  systemctl --user stop zeron"
-    echo "  zeron login"
-    echo "  systemctl --user restart zeron"
+    echo "sync through your own server:"
+    echo "  zeron link user@server"
     ;;
   manual)
     echo "next: run the local-only engine with \`zeron headless\`."
-    echo "optional sync: run \`zeron login\` before starting the engine."
+    echo "sync through your own server: run \`zeron link user@server\` before starting the engine."
     ;;
 esac

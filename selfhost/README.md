@@ -1,0 +1,78 @@
+# Your own Zeron server
+
+Sync your devices through a machine you own, with no Zeron account. The server
+listens only on its Tailscale or Headscale address and accepts only its own
+token.
+
+## Set up the server
+
+On a Linux machine that is already on your tailnet, with Node 22 or newer, git,
+and a systemd user session:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MaelTtt/zeron/main/selfhost/install.sh | bash
+```
+
+It installs to `~/zeron-edge`, starts `zeron-edge.service`, and writes the link
+to `~/.zeron/selfhost.json`. You can run it again at any time: it keeps the
+token and the synced data.
+
+## Link your devices
+
+**Linux computer.** Install Zeron, then link it over SSH:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MaelTtt/zeron/main/edge/src/install.sh | sh
+zeron link johnny@silverhand.ts.internal
+```
+
+In the desktop app, use "Use my own server" on the first screen or in
+Settings > Account.
+
+**Android.** Install the APK from the
+[latest release](https://github.com/MaelTtt/zeron/releases/latest), then run
+`zeron pair` on a linked computer and scan the QR code. If your camera app
+doesn't open it, run `zeron pair --url` and paste the link in the app under
+"Use my own server". The link contains the token, so treat it like a password.
+
+If the official Zeron app is installed, uninstall it first. Android doesn't
+replace an app with one signed by another key.
+
+**The server itself** can run agents too: install Zeron on it as above. It
+already has the link.
+
+`zeron unlink` takes a computer off the server. Its sessions stay on the server.
+
+## Updates
+
+A push to `main` builds one release for everything:
+
+| What | How it updates |
+| --- | --- |
+| Linux computers | The app and the service update themselves. `zeron update` does it now. |
+| Server | Checks every 30 minutes. `~/zeron-edge/update.sh` does it now. |
+| Android | The app says when a version is ready; tap Download, then install. |
+
+The server backs up its data before each update and goes back to the previous
+version if the new one doesn't start.
+
+Each day, the `fork sync` workflow merges a new upstream release if there is
+one, which publishes a release here. When the merge has conflicts it opens an
+issue instead. To do it by hand:
+
+```bash
+scripts/fork/sync.sh
+git push
+```
+
+Version `0.3.4002` is the second build of this fork on upstream `0.3.40`.
+
+## The token
+
+The token in `~/.zeron/selfhost.json` gives full access to your sessions and,
+through them, to the files on your linked machines.
+
+It also names the workspace. A new token starts a new, empty workspace, and the
+sessions of the old one no longer show. Change it only if it leaked.
+
+Backups of the synced data are in `~/zeron-edge/backups`.

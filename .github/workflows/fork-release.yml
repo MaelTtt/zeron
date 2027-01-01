@@ -1,0 +1,168 @@
+name: fork release
+
+# Every push to main becomes a release that all devices pick up: the desktop
+# and headless Linux package, the Android APK, and the manifest.json/latest.txt
+# the updaters and the self-hosted server read.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', '.github/**', 'scripts/fork/sync.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: next
+        run: echo "version=$(python3 scripts/fork/stamp-version.py next)" | tee -a "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      ZGX_VERSION: ${{ needs.version.outputs.version }}
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libxcb1-dev libx11-xcb-dev \
+            libfontconfig1-dev libfreetype-dev libasound2-dev \
+            libvulkan-dev pkg-config cmake libwebkit2gtk-4.1-dev libjson-glib-dev mold
+      - name: rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: python3 scripts/fork/stamp-version.py set "$ZGX_VERSION"
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: fork-linux
+          workspaces: |
+            . -> target
+            apps/zgx -> target
+      - name: engine
+        env:
+          ZERON_ENGINE_VERSION: ${{ env.ZGX_VERSION }}
+          LUAU_CXXFLAGS: -DNDEBUG
+        run: cargo build --release --locked -p zeron --bin zeron-engine
+      - name: package
+        run: ZGX_ENGINE="$GITHUB_WORKSPACE/target/release/zeron-engine" scripts/package-linux.sh
+      - name: install it
+        run: |
+          home="$RUNNER_TEMP/home"; mkdir -p "$home"
+          tar -xzf "target/package/zeron-$ZGX_VERSION-linux-x86_64.tar.gz" -C "$RUNNER_TEMP"
+          HOME="$home" "$RUNNER_TEMP/zeron-$ZGX_VERSION-linux-x86_64/install.sh"
+          test "$("$home/.zeron/app/current/zeron" --version)" = "zeron $ZGX_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux
+          path: target/package/*.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      NDK_VERSION: 29.0.14206865
+      ZERON_ANDROID_ABIS: arm64-v8a
+      ZERON_ANDROID_PROFILE: mobile-dist
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - run: sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;$NDK_VERSION"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: rust toolchain (rust-toolchain.toml)
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-linux-android
+      - run: python3 scripts/fork/stamp-version.py set "$VERSION"
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: fork-android
+      - name: build tools
+        run: |
+          cargo install cargo-ndk --locked
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+      # Android only updates an app signed with the same key, so a build
+      # without it must not be published.
+      - name: signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "the ANDROID_KEYSTORE_BASE64 secret is missing" >&2; exit 1; }
+          (umask 077; printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zeron.jks")
+      - name: build
+        working-directory: apps/android
+        env:
+          ZERON_ANDROID_KEYSTORE: ${{ runner.temp }}/zeron.jks
+          ZERON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ZERON_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ZERON_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          IFS=. read -r major minor patch <<<"$VERSION"
+          ./gradlew :app:testReleaseUnitTest :app:assembleRelease \
+            -PzeronVersionCode="$((major * 10000000 + minor * 100000 + patch))" \
+            --console=plain --no-configuration-cache
+      - name: collect
+        run: |
+          mkdir -p out
+          cp apps/android/app/build/outputs/apk/release/app-release.apk "out/zeron-$VERSION-android.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "out/zeron-$VERSION-android.apk"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/zeron.jks"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [version, linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: out
+          merge-multiple: true
+      - name: manifest
+        working-directory: out
+        run: |
+          for file in *.tar.gz *.apk; do
+            jq -n --arg name "$file" --arg sha "$(sha256sum "$file" | cut -d' ' -f1)" '{($name): {sha256: $sha}}'
+          done | jq -s --arg version "$VERSION" '{version: $version, files: add}' > manifest.json
+          echo "$VERSION" > latest.txt
+          cat manifest.json
+      # Uploaded as a draft first: `releases/latest` must never point at a
+      # release whose files aren't all there.
+      - name: publish
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --draft --title "Zeron $VERSION" \
+            --notes "Built from $GITHUB_SHA." out/*
+          gh release edit "v$VERSION" --draft=false --latest
