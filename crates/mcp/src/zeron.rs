@@ -357,7 +357,9 @@ impl Zeron {
             .ok()
             .and_then(|v| serde_json::from_value::<zeron_proto::AgentAccountsSnapshot>(v).ok());
         if let Some(snapshot) = accounts {
-            for harness in &mut harnesses {
+            // Droid keeps its own login, which no account here stands for:
+            // its state stays unknown rather than signed out.
+            for harness in harnesses.iter_mut().filter(|h| h.id != HarnessId::Droid) {
                 harness.signed_in = Some(
                     snapshot
                         .accounts

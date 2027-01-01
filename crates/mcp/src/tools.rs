@@ -3705,6 +3705,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn droid_without_an_account_here_is_not_called_signed_out() {
+        let world = Arc::new(World {
+            native_droid: true,
+            accounts: Some(json!({"accounts": [], "warnings": []})),
+            ..Default::default()
+        });
+        let tools = tools(world, Origin::default());
+        let listed = tools.call("list_harnesses", json!({})).await.unwrap();
+        assert_eq!(listed["harnesses"][0]["signedIn"], Value::Null);
+        assert_eq!(listed["harnesses"][0]["connected"], true);
+        let created = tools
+            .call("create_chat", json!({"harness":"droid"}))
+            .await
+            .unwrap();
+        assert!(created.get("warning").is_none(), "{created}");
+    }
+
+    #[tokio::test]
     async fn delegation_is_one_level_deep() {
         let world = Arc::new(World {
             beta_parent: Some("chat-alpha-1".into()),
