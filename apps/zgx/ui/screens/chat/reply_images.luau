@@ -22,6 +22,8 @@ local LOADS = 4
 local BACKOFF = { 3000, 10000, 30000, 90000 }
 local running = 0
 local waiting: { () -> () } = {}
+-- PICTURES outlives a reload of these scripts, but the answers to their reads do not.
+local asked: { [string]: boolean } = {}
 
 M.read = function(target: { chat: string, device: string? }, path: string): any
 	return ui.call("files.chat_image", { target = target, path = path })
@@ -121,7 +123,8 @@ local function provider(session: () -> Session?, read: Read, path_of: (src: stri
 			end
 			local key = key_of(s, path)
 			local was = PICTURES:peek()[key]
-			if was and not (was.state == "failed" and was.retry and ui.now() >= was.retry) then
+			local lost = was ~= nil and was.state == "loading" and not asked[key]
+			if was and not lost and not (was.state == "failed" and was.retry and ui.now() >= was.retry) then
 				return
 			end
 			local tries = if was then was.tries or 0 else 0
@@ -132,6 +135,7 @@ local function provider(session: () -> Session?, read: Read, path_of: (src: stri
 				still.retry = nil
 				put(key, still)
 			end
+			asked[key] = true
 			local target = { chat = s.id, device = s.device }
 			table.insert(waiting, function()
 				running += 1
@@ -186,6 +190,7 @@ function M.forget()
 	PICTURES:set({})
 	running = 0
 	waiting = {}
+	asked = {}
 end
 
 return M

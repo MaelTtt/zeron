@@ -80,3 +80,17 @@ test("a reply picture whose kept file was pruned says so, never a script error",
 	expect(app:has('"Pruned couldn\'t be shown"')).to_be(true)
 	expect(app:has('"Open Pruned"')).to_be(false)
 end)
+
+test("a picture still loading when its scripts reloaded is read again, as its answer went with them", function()
+	local app = open_reply()
+	app:set_state("screens/chat/reply_images.luau::reply_images", { ["here|chat-1|/work/assets/pictures/late.png"] = { state = "loading" } })
+	app:set_state("test_reply_generation", 3)
+	app:frames(20)
+	local late = 0
+	for _, path in reads(app) do
+		if path == "/work/assets/pictures/late.png" then
+			late += 1
+		end
+	end
+	expect(late).to_be(1)
+end)

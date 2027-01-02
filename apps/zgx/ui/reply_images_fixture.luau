@@ -53,7 +53,7 @@ return ui.column {
 			ui.column {
 				w = 600,
 				p = "$space.4",
-				Markdown { text = TEXT, pictures = pictures, group = "reply:r1" },
+				Markdown { text = if generation:get() == 3 then "![Late](assets/pictures/late.png)" else TEXT, pictures = pictures, group = "reply:r1" },
 			},
 		}
 	end),
