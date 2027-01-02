@@ -3045,6 +3045,11 @@
       "waiting_on_chat": "另一个对话",
       "stop_delegated": "停止子代理",
       "stop_delegated_failed": "无法停止子代理"
+    },
+    "usage": {
+      "title": "套餐用量",
+      "month": "每月",
+      "empty": "暂无用量。在这台电脑上登录 Claude 或 Droid 后即可在此查看。"
     }
   },
   "onboarding": {

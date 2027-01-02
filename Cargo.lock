@@ -8462,6 +8462,7 @@ dependencies = [
 name = "zeron-engine"
 version = "0.3.40"
 dependencies = [
+ "aes-gcm",
  "alacritty_terminal",
  "anyhow",
  "async-trait",

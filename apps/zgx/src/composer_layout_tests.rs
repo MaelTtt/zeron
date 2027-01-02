@@ -14,6 +14,14 @@ fn composer_geometry_rules_have_boundary_header_and_purity_coverage() {
 }
 
 #[test]
+fn plan_usage_lists_each_login_in_use() {
+    let ui = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui");
+    let report = zgx_script::test_runner::run(&ui, Some("plan usage"), |_| {}).expect("usage tests load");
+    assert_eq!(report.failed(), 0, "{report:?}");
+    assert_eq!(report.outcomes.len(), 2, "all usage cases must run: {report:?}");
+}
+
+#[test]
 fn composer_headers_grow_and_shrink_without_replacing_or_covering_the_editor() {
     let path =
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui/composer_fixture.luau");

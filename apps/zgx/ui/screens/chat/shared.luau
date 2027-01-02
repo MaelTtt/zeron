@@ -1178,6 +1178,9 @@ function M.model_accounts(device: () -> string?): any
 		agents.watch_device(account_key(device()))
 	end)
 	local function listed(harness: string): { any }?
+		if harness == "droid" then
+			return nil
+		end
 		local on = agents.on_device:get()[account_key(device())]
 		return on and on[harness]
 	end

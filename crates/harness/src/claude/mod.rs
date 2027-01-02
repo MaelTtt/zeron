@@ -395,7 +395,7 @@ impl ClaudeHarness {
         self
     }
 
-    fn resolve_executable(&self) -> Result<PathBuf, HarnessError> {
+    pub fn resolve_executable(&self) -> Result<PathBuf, HarnessError> {
         Self::resolve_executable_for(self.executable.as_deref())
     }
 

@@ -2064,7 +2064,7 @@ fn device_accounts_value(accounts: &[Json], cloud: bool) -> Value {
         let Ok(id) = serde_json::from_value::<zeron_proto::HarnessId>(account["harness"].clone()) else {
             continue;
         };
-        if !zeron_proto::providers::signs_in(id) {
+        if !zeron_proto::providers::signs_in(id) && id != zeron_proto::HarnessId::Droid {
             continue;
         }
         let windows: Vec<Value> = account["usageWindows"]
@@ -2075,6 +2075,7 @@ fn device_accounts_value(accounts: &[Json], cloud: bool) -> Value {
                 Value::record([
                     ("label", Value::from(w["label"].as_str().unwrap_or_default())),
                     ("used", Value::from(w["usedFraction"].as_f64().unwrap_or(0.).clamp(0., 1.))),
+                    ("resets", w["resetsAt"].as_str().and_then(epoch_secs).map_or(Value::Nil, |at| Value::from(at as f64))),
                 ])
             })
             .collect();

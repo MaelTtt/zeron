@@ -263,6 +263,16 @@ impl Client {
         .await
     }
 
+    /// The same list, with each login's plan usage asked for again first.
+    pub async fn device_plan_usage(&self, device_id: &str) -> Result<AgentAccountsSnapshot> {
+        self.accounts_call(
+            device_id,
+            zeron_rpc::methods::LIST_AGENT_ACCOUNTS,
+            serde_json::json!({ "forceUsage": true }),
+        )
+        .await
+    }
+
     pub async fn device_activate_account(
         &self,
         device_id: &str,
@@ -373,6 +383,17 @@ fn demo_accounts() -> AgentAccountsSnapshot {
         ),
         account("demo-codex-1", HarnessId::Codex, "you@acme.dev", "Plus"),
     ];
+    accounts.push(AgentAccount {
+        active: true,
+        switchable: false,
+        plan_label: None,
+        usage_windows: vec![
+            window("Session", 0.08, 4),
+            window("Week", 0.41, 90),
+            window("Month", 0.86, 300),
+        ],
+        ..account("demo-droid-1", HarnessId::Droid, "you@acme.dev", "")
+    });
     let forgotten = lock(&DEMO_FORGOTTEN);
     accounts.retain(|a| !forgotten.contains(&a.id));
     let active = lock(&DEMO_ACTIVE);

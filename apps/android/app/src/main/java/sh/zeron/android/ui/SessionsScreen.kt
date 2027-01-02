@@ -126,6 +126,7 @@ fun SessionsScreen(
     var newSection by remember { mutableStateOf<String?>(null) }
     var renameSection by remember { mutableStateOf<uniffi.zeron_core.SectionView?>(null) }
     var reorder by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
     val ws = workspace
@@ -306,7 +307,10 @@ fun SessionsScreen(
             onSearch = onSearch,
             onSettings = onSettings,
             account = model.accountName,
-            actions = searchActions,
+            actions = {
+                FlatIconButton(ZIcons.Gauge, "Plan usage", { usage = true })
+                searchActions()
+            },
             menu = { open, dismiss ->
                 ActionMenu(
                     open,
@@ -342,6 +346,7 @@ fun SessionsScreen(
             model.renameSection(section.id, name)
         }
     }
+    if (usage) PlanUsageSheet(model) { usage = false }
     if (reorder && ws != null) ReorderPinsSheet(model, ws.front.pinned) { reorder = false }
 }
 

@@ -38,6 +38,7 @@ notify.workspace = true
 portable-pty.workspace = true
 base64 = "0.22"
 ring = "0.17"
+aes-gcm = "0.10"
 toml = "0.8"
 libc.workspace = true
 gethostname.workspace = true

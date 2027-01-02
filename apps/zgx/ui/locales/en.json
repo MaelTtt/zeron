@@ -3045,6 +3045,11 @@
       "waiting_on_chat": "Another chat",
       "stop_delegated": "Stop subagents",
       "stop_delegated_failed": "Couldn't stop the subagents"
+    },
+    "usage": {
+      "title": "Plan usage",
+      "month": "Month",
+      "empty": "No usage yet. Sign in to Claude or Droid on this computer to see it here."
     }
   },
   "onboarding": {

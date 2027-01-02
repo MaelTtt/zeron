@@ -161,6 +161,13 @@ impl CoreClient {
             .map(accounts)
     }
 
+    pub async fn device_plan_usage(&self, device_id: String) -> CoreResult<Vec<DeviceAccountInfo>> {
+        let client = self.client.clone();
+        on_runtime(async move { client.device_plan_usage(&device_id).await })
+            .await
+            .map(accounts)
+    }
+
     pub async fn device_activate_account(
         &self,
         device_id: String,

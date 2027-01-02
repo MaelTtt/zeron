@@ -29,6 +29,7 @@ pub struct RelayedCallback {
 }
 
 mod api_keys;
+mod live_usage;
 mod muse;
 mod pins;
 mod oauth;
@@ -121,6 +122,7 @@ pub struct AgentAccountsConfig {
     pub pi_agent_dir: PathBuf,
     pub hermes_home: PathBuf,
     pub muse_config_root: PathBuf,
+    pub factory_home: PathBuf,
 }
 
 impl AgentAccountsConfig {
@@ -157,6 +159,7 @@ impl AgentAccountsConfig {
                 .filter(|dir| !dir.is_empty())
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home_dir().join(".config")),
+            factory_home: home_dir().join(".factory"),
         }
     }
 
@@ -177,6 +180,7 @@ impl AgentAccountsConfig {
             pi_agent_dir: root.join("pi"),
             hermes_home: root.join("hermes"),
             muse_config_root: root.join("xdg-config"),
+            factory_home: root.join("factory"),
         }
     }
 
@@ -522,7 +526,7 @@ struct UsageEntry {
 
 impl UsageEntry {
     fn probe_due(&self, credentials: &str, now: i64) -> bool {
-        if now - self.checked_at < FORCED_MIN_INTERVAL.as_millis() as i64 {
+        if !self.old_enough(now) {
             return false;
         }
         match (self.retry_at, &self.error) {
@@ -536,6 +540,10 @@ impl UsageEntry {
             }
             _ => true,
         }
+    }
+
+    fn old_enough(&self, now: i64) -> bool {
+        now - self.checked_at >= FORCED_MIN_INTERVAL.as_millis() as i64
     }
 
     fn record(&mut self, result: Result<UsageSnapshot, ProbeError>, credentials: String, now: i64) {
@@ -583,6 +591,7 @@ struct ProbeEndpoints {
     google_token: String,
     google_userinfo: String,
     antigravity_api: String,
+    factory_limits: String,
     allow_slot_refresh: bool,
     allow_loopback_http: bool,
 }
@@ -608,6 +617,7 @@ impl Default for ProbeEndpoints {
             google_token: "https://oauth2.googleapis.com/token".into(),
             google_userinfo: "https://openidconnect.googleapis.com/v1/userinfo".into(),
             antigravity_api: usage::ANTIGRAVITY_API.into(),
+            factory_limits: live_usage::FACTORY_LIMITS_URL.into(),
             allow_slot_refresh: true,
             allow_loopback_http: false,
         }
@@ -631,6 +641,7 @@ struct Inner {
     inflight_probes: Mutex<std::collections::HashSet<String>>,
     inflight_refreshes: Mutex<std::collections::HashSet<String>>,
     claude_credentials: Mutex<Option<CachedClaudeCredentials>>,
+    droid_login: Mutex<Option<live_usage::CachedDroidLogin>>,
     callback_routes: zeron_preview::login::CallbackRoutes,
     identities: Mutex<HashMap<String, IdentityLookup>>,
     cli_overrides: Mutex<HashMap<HarnessId, PathBuf>>,
@@ -722,6 +733,7 @@ impl AgentAccounts {
                 inflight_probes: Mutex::new(std::collections::HashSet::new()),
                 inflight_refreshes: Mutex::new(std::collections::HashSet::new()),
                 claude_credentials: Mutex::new(None),
+                droid_login: Mutex::new(None),
                 callback_routes,
                 identities: Mutex::new(HashMap::new()),
                 cli_overrides: Mutex::new(HashMap::new()),
@@ -945,8 +957,35 @@ impl AgentAccounts {
         let (hermes, hermes_active) = self.hermes_slots();
         active_keys.insert(HarnessId::Hermes, hermes_active);
         providers.push((HarnessId::Hermes, hermes));
+        if let Some(slot) = self.droid_slot().await {
+            active_keys.insert(HarnessId::Droid, [slot.account_key.clone()].into_iter().collect());
+            providers.push((HarnessId::Droid, vec![slot]));
+        }
+        // Claude Code can report its usage even while its login can't be verified or read here.
+        let unread_claude: Vec<Slot> = unreadable
+            .iter()
+            .filter(|(harness, login)| {
+                *harness == HarnessId::ClaudeCode
+                    && !providers.iter().any(|(h, slots)| {
+                        h == harness && slots.iter().any(|s| s.account_key == login.account_key)
+                    })
+            })
+            .map(|(harness, login)| Slot {
+                id: slot_id_for(*harness, &login.account_key),
+                harness: *harness,
+                account_key: login.account_key.clone(),
+                profile: login.profile.clone(),
+                credentials: serde_json::Value::Null,
+                claude_config: None,
+                saved_at: 0,
+                created_at: None,
+                store_key: None,
+                credentials_verified: false,
+                source_fingerprint: None,
+            })
+            .collect();
         if force_usage {
-            let targets: Vec<(HarnessId, &Slot, bool)> = providers
+            let mut targets: Vec<(HarnessId, &Slot, bool)> = providers
                 .iter()
                 .flat_map(|(harness, slots)| {
                     let active = active_keys.get(harness);
@@ -959,6 +998,7 @@ impl AgentAccounts {
                     })
                 })
                 .collect();
+            targets.extend(unread_claude.iter().map(|slot| (slot.harness, slot, true)));
             self.refresh_usage(&targets).await;
             for (harness, slots) in providers.iter_mut() {
                 if *harness == HarnessId::Devin {
@@ -1003,8 +1043,8 @@ impl AgentAccounts {
                     display_name: slot.profile.display_name.clone(),
                     organization: slot.profile.organization.clone(),
                     auth_kind: Some(slot.profile.auth_kind),
-                    switchable: harness != HarnessId::Hermes,
-                    saved_at: (harness != HarnessId::Hermes).then_some(slot.saved_at),
+                    switchable: !matches!(harness, HarnessId::Hermes | HarnessId::Droid),
+                    saved_at: (!matches!(harness, HarnessId::Hermes | HarnessId::Droid)).then_some(slot.saved_at),
                     provider: provider_group(harness, slot.store_key.as_deref()),
                 });
             }
@@ -1012,15 +1052,21 @@ impl AgentAccounts {
                 if slots.iter().any(|s| s.account_key == u.account_key) {
                     continue;
                 }
+                let entry = usage
+                    .get(&usage_key(harness, &u.account_key))
+                    .filter(|_| harness == HarnessId::ClaudeCode);
                 accounts.push(AgentAccount {
                     id: slot_id_for(harness, &u.account_key),
                     harness,
                     email: Some(u.profile.email.clone()),
                     plan_label: u.profile.plan.clone(),
                     active: true,
-                    usage_windows: Vec::new(),
+                    usage_windows: entry
+                        .and_then(|entry| entry.usage.as_ref())
+                        .map(|usage| usage.windows.clone())
+                        .unwrap_or_default(),
                     codex_reset_credits: None,
-                    usage_fetched_at: None,
+                    usage_fetched_at: entry.and_then(|entry| entry.fetched_at),
                     usage_error: None,
                     display_name: u.profile.display_name.clone(),
                     organization: u.profile.organization.clone(),
@@ -4774,6 +4820,7 @@ impl AgentAccounts {
                 let credentials = credentials_fingerprint(&slot.credentials);
                 if let Some(entry) = usage.get(&key)
                     && !entry.probe_due(&credentials, now)
+                    && !(self.asks_claude_cli(harness, slot, active) && entry.old_enough(now))
                 {
                     tracing::debug!(
                         provider = harness_slug(harness),
@@ -4846,6 +4893,7 @@ impl AgentAccounts {
             HarnessId::Grok => self.grok_usage(slot, is_active).await,
             HarnessId::Devin => self.devin_usage(slot).await,
             HarnessId::Antigravity => self.antigravity_usage(slot).await,
+            HarnessId::Droid => self.droid_usage(slot).await,
             HarnessId::Opencode | HarnessId::Pi | HarnessId::Hermes => {
                 self.keyed_usage(harness, slot).await
             }
@@ -4898,11 +4946,39 @@ impl AgentAccounts {
         claude_usage_windows(&body).ok_or(ProbeError::Schema)
     }
 
+    fn asks_claude_cli(&self, harness: HarnessId, slot: &Slot, active: bool) -> bool {
+        harness == HarnessId::ClaudeCode
+            && active
+            && slot.profile.auth_kind != AgentAuthKind::ApiKey
+            && self.inner.endpoints.claude_usage == CLAUDE_USAGE_URL
+            && self.inner.config.claude_config_dir
+                == std::env::var_os("CLAUDE_CONFIG_DIR")
+                    .filter(|dir| !dir.is_empty())
+                    .map_or_else(|| home_dir().join(".claude"), PathBuf::from)
+    }
+
+    fn claude_rate_limit_left(&self, slot: &Slot) -> Option<ProbeError> {
+        let usage = lock(&self.inner.usage);
+        let entry = usage.get(&usage_key(HarnessId::ClaudeCode, &slot.account_key))?;
+        let left = entry.retry_at? - now_ms();
+        (left > 0 && matches!(entry.error, Some(ProbeError::RateLimited { .. }))).then(|| {
+            ProbeError::RateLimited { retry_after_secs: Some(left as u64 / 1000) }
+        })
+    }
+
     async fn claude_usage(
         &self,
         slot: &Slot,
         is_active: bool,
     ) -> Result<UsageSnapshot, ProbeError> {
+        if self.asks_claude_cli(HarnessId::ClaudeCode, slot, is_active) {
+            if let Some(usage) = self.claude_cli_usage().await {
+                return Ok(usage);
+            }
+            if let Some(limited) = self.claude_rate_limit_left(slot) {
+                return Err(limited);
+            }
+        }
         let missing = ProbeError::NoCredentials {
             why: NoCredentials::Missing,
         };
@@ -6867,6 +6943,7 @@ fn usage_error_message(
         (HarnessId::Cursor, _) => "Cursor",
         (HarnessId::Grok, _) => "xAI",
         (HarnessId::Devin, _) => "Devin",
+        (HarnessId::Droid, _) => "Factory",
         (_, Some(key)) => stores::upstream_vendor(key),
         _ => "the provider",
     };

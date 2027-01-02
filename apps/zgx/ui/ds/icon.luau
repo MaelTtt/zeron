@@ -47,6 +47,7 @@ export type Name =
 	| "pin"
 	| "bell"
 	| "clock-circle"
+	| "gauge"
 	| "pull-request"
 	| "pull-request-draft"
 	| "search"

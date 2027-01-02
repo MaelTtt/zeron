@@ -122,6 +122,7 @@ fn accounts_with(root: &Path, endpoints: ProbeEndpoints) -> (AgentAccounts, Agen
 
 fn mocked(base: &str) -> ProbeEndpoints {
     ProbeEndpoints {
+        factory_limits: format!("{base}/api/billing/limits"),
         claude_usage: format!("{base}/api/oauth/usage"),
         claude_token: format!("{base}/v1/oauth/token"),
         claude_loopback_token: format!("{base}/v1/oauth/token"),

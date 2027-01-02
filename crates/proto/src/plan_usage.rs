@@ -136,6 +136,59 @@ pub fn claude(body: &serde_json::Value) -> Option<Vec<AgentUsageWindow>> {
     (!windows.is_empty()).then_some(windows)
 }
 
+/// Reads what Claude Code's `/usage` prints when its timezone is UTC, one window per line:
+/// `Current week (all models): 17% used · resets Jan 8, 2pm (UTC)`.
+pub fn claude_cli(text: &str, now: DateTime<Utc>) -> Option<Vec<AgentUsageWindow>> {
+    let windows: Vec<_> = text
+        .lines()
+        .filter_map(|line| {
+            let (name, rest) = line.trim().strip_prefix("Current ")?.split_once(':')?;
+            let (used, tail) = rest.split_once('%')?;
+            let used: f64 = used.trim().parse().ok()?;
+            let label = match name.trim() {
+                "session" => "Session".to_owned(),
+                "week" | "week (all models)" => "Week".to_owned(),
+                other => match other.strip_prefix("week (").and_then(|m| m.strip_suffix(')')) {
+                    Some(model) => format!("Week {model}"),
+                    None => other.to_owned(),
+                },
+            };
+            Some(AgentUsageWindow {
+                label,
+                used_fraction: (used / 100.).clamp(0., 1.) as f32,
+                resets_at: tail.split_once("resets ").and_then(|(_, at)| claude_cli_reset(at, now)),
+            })
+        })
+        .collect();
+    (!windows.is_empty()).then_some(windows)
+}
+
+fn claude_cli_reset(text: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    use chrono::{Datelike, Duration, NaiveDate, NaiveTime};
+    let text = text.split('(').next()?.trim();
+    let (date, clock) = match text.rsplit_once(',') {
+        Some((date, clock)) => (Some(date.trim()), clock.trim()),
+        None => (None, text),
+    };
+    let clock = clock.to_ascii_lowercase();
+    let (digits, afternoon) = match clock.strip_suffix("am") {
+        Some(digits) => (digits, false),
+        None => (clock.strip_suffix("pm")?, true),
+    };
+    let (hour, minute) = digits.trim().split_once(':').unwrap_or((digits.trim(), "0"));
+    let hour: u32 = hour.parse().ok().filter(|hour| (1..=12).contains(hour))?;
+    let time = NaiveTime::from_hms_opt(hour % 12 + if afternoon { 12 } else { 0 }, minute.parse().ok()?, 0)?;
+    let Some(date) = date else {
+        let today = now.date_naive().and_time(time).and_utc();
+        return Some(if today < now { today + Duration::days(1) } else { today });
+    };
+    // The year is left out, so the nearest matching date is the one meant.
+    (now.year() - 1..=now.year() + 1)
+        .filter_map(|year| NaiveDate::parse_from_str(&format!("{date} {year}"), "%b %d %Y").ok())
+        .map(|day| day.and_time(time).and_utc())
+        .min_by_key(|at| (*at - now).abs())
+}
+
 pub fn codex(body: &serde_json::Value) -> Option<(Vec<AgentUsageWindow>, Option<String>)> {
     let rl = body.get("rate_limit")?;
     let mut windows = Vec::new();
@@ -199,6 +252,35 @@ pub fn parse_when(value: Option<&serde_json::Value>) -> Option<DateTime<Utc>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_cli_reads_windows_and_resets() {
+        let at = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        let text = "You are currently using your subscription to power your Claude Code usage\n\n\
+            Current session: 40% used · resets Jan 2, 2:40am (UTC)\n\
+            Current week (all models): 17% used · resets Jan 8, 2pm (UTC)\n\
+            Current week (Opus): 3% used\n\
+            Something new: 12 things";
+        let read = |now: &str| {
+            claude_cli(text, at(now))
+                .unwrap()
+                .into_iter()
+                .map(|w| (w.label, w.used_fraction, w.resets_at))
+                .collect::<Vec<_>>()
+        };
+        let expected = vec![
+            ("Session".to_owned(), 0.40, Some(at("2027-01-02T02:40:00Z"))),
+            ("Week".to_owned(), 0.17, Some(at("2027-01-08T14:00:00Z"))),
+            ("Week Opus".to_owned(), 0.03, None),
+        ];
+        assert_eq!(read("2027-01-02T00:10:00Z"), expected);
+        assert_eq!(read("2026-12-31T23:00:00Z"), expected);
+        assert!(claude_cli("You are using an API key", at("2027-01-02T00:10:00Z")).is_none());
+        let reset = |s: &str, now: &str| claude_cli_reset(s, at(now));
+        assert_eq!(reset("12am (UTC)", "2027-01-02T20:00:00Z"), Some(at("2027-01-03T00:00:00Z")));
+        assert_eq!(reset("12:30pm", "2027-01-02T10:00:00Z"), Some(at("2027-01-02T12:30:00Z")));
+        assert_eq!(reset("soon", "2027-01-02T10:00:00Z"), None);
+    }
 
     #[test]
     fn antigravity_limits_by_group_and_span() {
