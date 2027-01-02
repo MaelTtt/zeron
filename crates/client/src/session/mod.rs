@@ -602,6 +602,7 @@ impl SessionCore {
             last_submitted_message_id: st.last_submitted.clone(),
             context_usage: st.context_usage,
             transcript_load,
+            todos: snapshot.todos(),
         };
         let current = self.composer();
         next.revision = current.revision;
@@ -777,6 +778,7 @@ fn empty_composer(chat_id: &str) -> ComposerState {
         last_submitted_message_id: None,
         context_usage: None,
         transcript_load: TranscriptLoad::Ready,
+        todos: Vec::new(),
     }
 }
 

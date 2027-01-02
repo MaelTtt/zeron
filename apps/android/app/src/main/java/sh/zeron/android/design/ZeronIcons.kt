@@ -22,6 +22,8 @@ object ZIcons {
     val Send = R.drawable.zi_arrow_up
     val Stop = R.drawable.zi_stop
     val Check = R.drawable.zi_check
+    val CheckCircle = R.drawable.zi_check_circle
+    val Checklist = R.drawable.zi_checklist
     val ChevronDown = R.drawable.zi_alt_arrow_down
     val ChevronUp = R.drawable.zi_alt_arrow_up
     val ChevronRight = R.drawable.zi_alt_arrow_right

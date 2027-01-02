@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use zeron_doc::{MessagePart, MessageRole, MessageStatus, SessionMessageEntry};
-use zeron_proto::{ChatIndicator, ContextUsage, UserInputQuestion};
+use zeron_proto::{ChatIndicator, ContextUsage, TodoItem, ToolCall, UserInputQuestion};
 
 use crate::connectivity::SendState;
 
@@ -74,6 +74,19 @@ pub struct SessionSnapshot {
 impl SessionSnapshot {
     pub fn transcript(&self) -> &[Arc<Entry>] {
         &self.entries[..self.transcript_len]
+    }
+
+    /// The agent's to-do list as it last wrote it.
+    pub fn todos(&self) -> Vec<TodoItem> {
+        self.transcript()
+            .iter()
+            .rev()
+            .flat_map(|entry| entry.parts().iter().rev())
+            .find_map(|part| match part {
+                MessagePart::Tool { call: ToolCall::Todo { items }, .. } => Some(items.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     pub fn transcript_messages(&self) -> Vec<Arc<SessionMessageEntry>> {
@@ -270,6 +283,7 @@ pub struct ComposerState {
     pub last_submitted_message_id: Option<String>,
     pub context_usage: Option<ContextUsage>,
     pub transcript_load: TranscriptLoad,
+    pub todos: Vec<TodoItem>,
 }
 
 #[cfg(test)]

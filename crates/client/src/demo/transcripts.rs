@@ -498,8 +498,9 @@ fn veil(host: &str, now: i64) -> Vec<SessionMessageEntry> {
                             TodoItem::new("Table test for ZWJ sequences", TodoStatus::Completed),
                             TodoItem::new(
                                 "Measure veil cost on 600-turn transcript",
-                                TodoStatus::Pending,
+                                TodoStatus::InProgress,
                             ),
+                            TodoItem::new("Open the pull request", TodoStatus::Pending),
                         ],
                     },
                     false,

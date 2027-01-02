@@ -224,6 +224,19 @@ impl From<zc::TranscriptLoad> for TranscriptLoad {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum TodoStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TodoItem {
+    pub text: String,
+    pub status: TodoStatus,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ComposerState {
     pub chat_id: String,
@@ -242,6 +255,7 @@ pub struct ComposerState {
     pub last_submitted_message_id: Option<String>,
     pub context_usage: Option<ContextUsage>,
     pub transcript_load: TranscriptLoad,
+    pub todos: Vec<TodoItem>,
 }
 
 impl From<&zc::ComposerState> for ComposerState {
@@ -339,6 +353,18 @@ impl From<&zc::ComposerState> for ComposerState {
                 window: u.window,
             }),
             transcript_load: c.transcript_load.into(),
+            todos: c
+                .todos
+                .iter()
+                .map(|t| TodoItem {
+                    text: t.text.clone(),
+                    status: match t.status() {
+                        zeron_proto::TodoStatus::Pending => TodoStatus::Pending,
+                        zeron_proto::TodoStatus::InProgress => TodoStatus::InProgress,
+                        zeron_proto::TodoStatus::Completed => TodoStatus::Completed,
+                    },
+                })
+                .collect(),
         }
     }
 }

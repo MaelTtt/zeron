@@ -393,6 +393,7 @@ fun SessionScreen(
                     Banner(composer, connectivity?.state, onRetry = { runCatching { handle.retryDelivery() } }, cloud = if (isCloud) model.cloud else null, chatId = chatId, deviceId = row?.deviceId)
                 }
                 val input = composer.openInput
+                TodoStrip(chatId, composer.todos, live = composer.live.turnRunning || input != null)
                 if (input != null) {
                     QuestionPanel(input) { answers -> runCatching { handle.respondInput(input.requestId, answers) } }
                 } else {

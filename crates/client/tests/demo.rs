@@ -266,6 +266,17 @@ fn send_streams_a_reply_and_adopts_the_echo() {
 }
 
 #[test]
+fn the_composer_carries_the_latest_todo_list() {
+    use zeron_proto::TodoStatus::{Completed, InProgress, Pending};
+    let (client, _dir) = demo(fast());
+    let todos = |chat: &str| -> Vec<zeron_proto::TodoStatus> {
+        client.open_session(chat).unwrap().composer().todos.iter().map(|t| t.status()).collect()
+    };
+    assert_eq!(todos("chat-veil"), [Completed, Completed, InProgress, Pending]);
+    assert!(todos("chat-deploy").is_empty());
+}
+
+#[test]
 fn sends_while_working_park_on_the_queue_and_drain() {
     let (client, _dir) = demo(fast());
     let session = client.open_session("chat-deploy").unwrap();
