@@ -1512,8 +1512,8 @@ M.Sidebar = ui.component(function(props: Props): Node
 		settings_open = M.account.settings_open,
 		usage = if props.island
 			then nil
-			else function(size: number, opacity: any): Node
-				return require("@app/screens/shell/usage").Button { size = size, opacity = opacity }
+			else function(height: number, opacity: any): Node
+				return require("@app/screens/shell/usage").Strip { height = height, opacity = opacity }
 			end,
 		menu = menu,
 		marked = if props.island then nil else shared.marked,

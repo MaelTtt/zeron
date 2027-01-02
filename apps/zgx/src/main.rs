@@ -175,6 +175,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var_os("WEBKIT_DMABUF_RENDERER_FORCE_SHM").is_none() {
         unsafe { std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1") };
     }
+    // A popup in a window of its own blurs a copy of this window, whose clear parts let the sharp
+    // window under it show through the blur.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("ZGX_POPUP_WINDOWS").is_none() {
+        unsafe { std::env::set_var("ZGX_POPUP_WINDOWS", "0") };
+    }
     let mut open_url = None;
     zeron_update::set_app_version(about::APP_VERSION);
     #[cfg(feature = "beta")]

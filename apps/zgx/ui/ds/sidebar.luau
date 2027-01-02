@@ -103,7 +103,7 @@ export type Props = {
 	on_user: (() -> ())?,
 	user_open: (() -> boolean)?,
 	on_settings: (() -> ())?,
-	usage: ((size: number, opacity: any) -> Node)?,
+	usage: ((height: number, opacity: any) -> Node)?,
 	settings_open: (() -> boolean)?,
 	offset: State<number>?,
 	folded: State<{ [string]: boolean }>?,
@@ -3863,7 +3863,7 @@ fn layer(input:LayerInput)->vec4<f32> {
 			on_click = props.on_user,
 			selected = props.user_open,
 			less = if props.on_settings
-				then (SLOT + ((ui.theme.get("zeron.list.gap") :: number?) or 2)) * (if props.usage then 2 else 1)
+				then SLOT + ((ui.theme.get("zeron.list.gap") :: number?) or 2)
 				else nil,
 			lead = ui.presence(function(): string
 				local u = who()
@@ -3896,7 +3896,6 @@ fn layer(input:LayerInput)->vec4<f32> {
 				gap = "$zeron.list.gap",
 				items = "center",
 				you,
-				if props.usage then props.usage(SLOT, shown_wide) else nil,
 				ToggleButton {
 					on = on,
 					label = locale.s("ds.sidebar.settings"),
@@ -4523,6 +4522,9 @@ fn layer(input:LayerInput)->vec4<f32> {
 		local feet: { any } = {}
 		if props.tip then
 			table.insert(feet, props.tip)
+		end
+		if props.usage then
+			table.insert(feet, props.usage(SLOT, shown_wide))
 		end
 		if foot then
 			table.insert(feet, ui.column {

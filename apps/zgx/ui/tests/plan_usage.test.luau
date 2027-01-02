@@ -15,6 +15,23 @@ test("plan usage lists the logins in use, Claude first", function()
 	assert(#usage.logins(nil) == 0)
 end)
 
+test("the quick look shows the two shortest windows and minds the fullest", function()
+	local login = usage.logins({
+		droid = {
+			{
+				id = "d",
+				plan = "",
+				active = true,
+				windows = { { label = "Session", used = 0.1 }, { label = "Week", used = 0.3 }, { label = "Month", used = 0.97 } },
+			},
+		},
+	})[1]
+	local brief = usage.brief(login)
+	assert(#brief.bars == 2 and brief.bars[1] == 0.1 and brief.bars[2] == 0.3)
+	assert(usage.tone(brief.fullest) == "danger" and usage.tone(0.8) == "warning" and usage.tone(0.5) == "accent")
+	assert(usage.mark(login) == "droid")
+end)
+
 test("plan usage says why a login can't be read", function()
 	local logins = usage.logins { droid = { { id = "d", plan = "", active = true, windows = {}, error = "Session expired" } } }
 	assert(logins[1].error == "Session expired")
