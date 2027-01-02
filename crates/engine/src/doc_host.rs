@@ -1616,6 +1616,10 @@ impl ChatDocHandle {
         Ok(())
     }
 
+    pub(crate) async fn hold_drains(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.drain_lock.lock().await
+    }
+
     pub(crate) fn publish_messages(&self) {
         let _import = lock(&self.transcript_import);
         self.publish_messages_locked();
@@ -3643,10 +3647,10 @@ impl DocHost {
                 {
                     raw.import(&update).map_err(|e| e.to_string())?;
                 }
-                if !SessionDoc::from_doc(raw)
-                    .read_entries()
-                    .map_err(|e| e.to_string())?
-                    .is_empty()
+                let raw = SessionDoc::from_doc(raw);
+                // Emptied on purpose by going back to its first message.
+                if raw.rewind_mark().is_some()
+                    || !raw.read_entries().map_err(|e| e.to_string())?.is_empty()
                 {
                     return Ok(());
                 }

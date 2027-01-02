@@ -975,6 +975,51 @@ impl DemoHost {
                     .map_err(|e| ClientError::Internal(e.to_string()))?;
                 serde_json::to_value(&chat).unwrap_or_default()
             }
+            m::PREVIEW_REWIND | m::REWIND_CHAT => {
+                let chat_id = params["chatId"].as_str().unwrap_or_default();
+                let message_id = params["messageId"].as_str().unwrap_or_default();
+                let core = client
+                    .session_core(chat_id)
+                    .ok_or_else(|| ClientError::NotFound(chat_id.to_owned()))?;
+                let entries = core.doc().read_entries().map_err(doc_err)?;
+                let at = entries
+                    .iter()
+                    .position(|e| e.id == message_id && e.role == MessageRole::User)
+                    .ok_or_else(|| ClientError::HostError("That message is no longer in this chat".into()))?;
+                let text: Vec<&str> = entries[at]
+                    .parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        MessagePart::Text { text, .. } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                let files = if method == m::PREVIEW_REWIND {
+                    serde_json::json!({
+                        "files": [
+                            { "path": "src/transcript/veil.rs", "change": "revert" },
+                            { "path": "src/transcript/veil_mask.rs", "change": "remove" },
+                            { "path": "docs/streaming.md", "change": "bring" },
+                        ],
+                        "total": 3,
+                        "state": "demo",
+                    })
+                } else {
+                    if lock(&self.turns).contains_key(chat_id) {
+                        return Err(ClientError::HostError("Stop this chat before going back".into()));
+                    }
+                    core.write(|doc| doc.truncate_messages(message_id))?;
+                    match params["restoreFrom"].as_str() {
+                        Some(_) => serde_json::json!({ "restored": 3, "left": [] }),
+                        None => serde_json::Value::Null,
+                    }
+                };
+                serde_json::json!({
+                    "text": text.join("\n\n"),
+                    "messages": entries.len() - at,
+                    "files": files,
+                })
+            }
             m::STOP_WAITING => {
                 let chat_id = params["chatId"].as_str().unwrap_or_default();
                 let session = client

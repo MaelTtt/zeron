@@ -302,6 +302,16 @@ struct StopWaitingParams {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct RewindParams {
+    chat_id: String,
+    message_id: String,
+    /// The `state` of the previewed files, to put them back too.
+    #[serde(default)]
+    restore_from: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RegisterDelegatedParams {
     chat_id: String,
     child_chat_id: String,
@@ -2704,6 +2714,8 @@ fn forwardable(method: &str) -> bool {
             | methods::STOP_BACKGROUND_TASK
             | methods::READ_BACKGROUND_TASK_OUTPUT
             | methods::STOP_WAITING
+            | methods::PREVIEW_REWIND
+            | methods::REWIND_CHAT
             | methods::LIST_DELEGATED_TASKS
             | methods::WATCH_CHECKOUT_DIFFS
             | methods::WATCH_WORKSPACE_GIT_STATUS
@@ -3289,6 +3301,28 @@ impl crate::remote_terminals::Relay for EngineRpc {
 }
 
 impl EngineRpc {
+    /// Another chat at work in this folder, whose files a restore would change under it.
+    fn working_beside(&self, chat_id: &str, root: &std::path::Path) -> Option<String> {
+        self.sessions
+            .chats_with_work()
+            .into_iter()
+            .filter(|other| other != chat_id)
+            .filter_map(|other| self.workspace.chat(&other).ok().flatten())
+            .find(|chat| {
+                chat.cwd
+                    .as_deref()
+                    .and_then(|cwd| std::fs::canonicalize(cwd).ok())
+                    .is_some_and(|cwd| {
+                        std::fs::canonicalize(root).is_ok_and(|root| cwd.starts_with(root))
+                    })
+            })
+            .map(|chat| {
+                chat.title
+                    .or(chat.last_message_preview)
+                    .unwrap_or_else(|| "Another chat".into())
+            })
+    }
+
     fn delegation(&self, method: &str, params: serde_json::Value) -> Result<RpcReply, RpcError> {
         match method {
             methods::REGISTER_DELEGATED_TASK => {
@@ -4228,6 +4262,54 @@ impl RpcService for EngineRpc {
                 let p: StopWaitingParams = parse_params(params)?;
                 let stopped = self.sessions.stop_waiting(&p.chat_id);
                 RpcReply::value(&serde_json::json!({ "stopped": stopped }))
+            }
+            methods::PREVIEW_REWIND => {
+                let p: RewindParams = parse_params(params)?;
+                let failed = |e: crate::EngineError| RpcError::Failed(e.to_string());
+                let point = self.sessions.rewind_point(&p.chat_id, &p.message_id).map_err(failed)?;
+                let files = self
+                    .diff_sync
+                    .rewind_files(&p.chat_id, &p.message_id)
+                    .await
+                    .unwrap_or_else(|err| {
+                        tracing::warn!(chat = %p.chat_id, error = %err, "rewind: files can't be compared");
+                        None
+                    });
+                let shared = files
+                    .as_ref()
+                    .and_then(|files| self.working_beside(&p.chat_id, &files.root));
+                RpcReply::value(&serde_json::json!({
+                    "text": point.text,
+                    "messages": point.messages,
+                    "files": files,
+                    "workingBeside": shared,
+                }))
+            }
+            methods::REWIND_CHAT => {
+                let p: RewindParams = parse_params(params)?;
+                let restore = async {
+                    let Some(state) = p.restore_from.as_deref() else {
+                        return Ok(None);
+                    };
+                    if let Some(files) = self.diff_sync.rewind_files(&p.chat_id, &p.message_id).await?
+                        && let Some(title) = self.working_beside(&p.chat_id, &files.root)
+                    {
+                        return Err(crate::EngineError::Other(format!(
+                            "“{title}” is working in the same folder. Wait for it before restoring files."
+                        )));
+                    }
+                    self.diff_sync.restore_files(&p.chat_id, &p.message_id, state).await.map(Some)
+                };
+                let (point, files) = self
+                    .sessions
+                    .rewind(&p.chat_id, &p.message_id, restore)
+                    .await
+                    .map_err(|e| RpcError::Failed(e.to_string()))?;
+                RpcReply::value(&serde_json::json!({
+                    "text": point.text,
+                    "messages": point.messages,
+                    "files": files,
+                }))
             }
             methods::READ_BACKGROUND_TASK_OUTPUT => {
                 let p: BackgroundTaskParams = parse_params(params)?;

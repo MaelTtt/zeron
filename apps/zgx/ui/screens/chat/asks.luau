@@ -34,6 +34,7 @@ local function chips_of(attachments: { any }?): { any }
 	end
 	return out
 end
+M.chips_of = chips_of
 
 function M.queue_edits(e: Edits): { [string]: any }
 	local function finish(action: string)

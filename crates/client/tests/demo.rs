@@ -668,6 +668,28 @@ fn activity_sleep_wake_and_stop_waiting() {
 }
 
 #[test]
+fn going_back_to_a_message_removes_it_and_what_follows() {
+    let (client, _dir) = demo(fast());
+    let chat = "chat-deploy";
+    let handle = client.open_session(chat).unwrap();
+    let before = handle.snapshot();
+    let at = before.entries.iter().position(|e| e.message.role == MessageRole::User).unwrap();
+    let message = before.entries[at].message.id.clone();
+    let rt = zeron_client::runtime::shared();
+
+    let seen = rt.block_on(client.preview_rewind(chat, &message)).unwrap();
+    assert_eq!(seen.messages as usize, before.entries.len() - at);
+    let state = seen.files.expect("the demo keeps files").state;
+    assert_eq!(handle.snapshot().entries.len(), before.entries.len(), "looking changes nothing");
+
+    let done = rt.block_on(client.rewind(chat, &message, Some(&state))).unwrap();
+    assert!(!done.text.is_empty());
+    assert_eq!(done.files.unwrap().restored, 3);
+    wait_for("the messages go", Duration::from_secs(5), || handle.snapshot().entries.len() == at);
+    assert!(rt.block_on(client.rewind(chat, &message, None)).is_err(), "it is gone");
+}
+
+#[test]
 fn delegation_lists_its_children_as_subagents_and_answers_them_in_their_own_chats() {
     let (client, _dir) = demo(fast());
     let ws = client.workspace();

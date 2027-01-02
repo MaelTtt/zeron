@@ -460,8 +460,8 @@ impl EngineCore {
         }
         let diff_sync = CheckoutDiffSync::start(repos.clone(), workspace.clone(), &device_id, edge);
         let turn_diff = diff_sync.clone();
-        sessions.set_turn_listener(Arc::new(move |chat_id, cwd| {
-            turn_diff.note_turn_start(chat_id, cwd);
+        sessions.set_turn_listener(Arc::new(move |chat_id, message_id, cwd| {
+            turn_diff.note_turn_start(chat_id, message_id, cwd);
         }));
         let spaces_sync = SpacesSync::start(repos.clone(), workspace.clone(), &device_id);
         plugins.start();

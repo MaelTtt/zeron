@@ -745,6 +745,7 @@
     },
     "transcript": {
       "copy_message": "Copy message",
+      "rewind": "Edit and go back here",
       "switched": "Switched from {from} to {to}",
       "message_from": "Message from",
       "not_delivered": "Not delivered — send again",
@@ -3188,6 +3189,28 @@
       "title": "Add a project to get started",
       "body": "A project is a folder on one of your devices.",
       "action": "Add a project"
+    },
+    "rewind": {
+      "title": "Go back to this message?",
+      "body": "{n, plural, one {This message is} other {This message and everything after it, # messages in all, are}} removed from the chat for good. Its text returns to the message box, for you to edit and send again.",
+      "confirm": "Go back",
+      "restore": "{n, plural, one {Also put # file back as it was} other {Also put # files back as they were}}",
+      "restore_note": "This undoes every change in the folder since you sent the message, including yours and other chats'. Commits stay.",
+      "files_unknown": "Files stay as they are: none were kept for this message. They are kept in git folders, for messages sent since this was added.",
+      "files_same": "No file changed since this message.",
+      "beside": "Files stay as they are: “{title}” is working in the same folder.",
+      "change_remove": "Removed",
+      "change_bring": "Brought back",
+      "change_revert": "Changed back",
+      "more_files": "{n, plural, one {and # more file} other {and # more files}}",
+      "files_restored": "{n, plural, one {# file put back} other {# files put back}}",
+      "files_left": "{n, plural, one {# file couldn't be put back} other {# files couldn't be put back}}",
+      "stale": "Files changed while you were looking. Nothing was done; try again.",
+      "working": "Stop this chat first, then go back.",
+      "gone": "That message is no longer in this chat.",
+      "beside_now": "Another chat is working in the same folder. Nothing was done.",
+      "offline": "Can't reach this chat's computer. Nothing was done.",
+      "failed": "Couldn't go back to this message."
     },
     "link_notice": {
       "offline_intent": "Offline — messages will send when you're back online.",

@@ -240,6 +240,15 @@ impl LayoutFrame {
             .collect();
         Some(parts.join("\n\n"))
     }
+
+    /// The message this row shows, when the user wrote it and it was delivered.
+    pub fn prompt_id(&self, index: u32) -> Option<String> {
+        let core = &self.rows.get(index as usize)?.core;
+        match &core.content {
+            rows::Content::User(u) if u.sender.is_none() && !u.pending => Some(core.entry_id.to_string()),
+            _ => None,
+        }
+    }
 }
 
 impl LayoutFrame {

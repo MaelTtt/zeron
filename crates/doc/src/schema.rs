@@ -379,6 +379,13 @@ pub struct ProviderSessionMark {
     pub seen: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RewindMark {
+    pub pending: bool,
+    pub dropped_sessions: Vec<String>,
+}
+
 pub struct ListCache<T> {
     items: std::collections::HashMap<loro::ContainerID, (Option<T>, usize)>,
     bytes: usize,
@@ -640,6 +647,50 @@ impl SessionDoc {
             self.commit();
         }
         Ok(())
+    }
+
+    /// Left by a rewind: agent sessions that still remember the removed messages,
+    /// and whether the next run has yet to be given the kept ones.
+    pub fn rewind_mark(&self) -> Option<RewindMark> {
+        match self.doc.get_map("meta").get("rewind") {
+            Some(loro::ValueOrContainer::Value(LoroValue::String(s))) => serde_json::from_str(&s).ok(),
+            _ => None,
+        }
+    }
+
+    pub fn set_rewind_mark(&self, mark: &RewindMark) -> Result<(), DocError> {
+        if self.rewind_mark().as_ref() != Some(mark) {
+            self.doc
+                .get_map("meta")
+                .insert("rewind", serde_json::to_string(mark)?)?;
+            self.commit();
+        }
+        Ok(())
+    }
+
+    pub fn clear_provider_sessions(&self) -> Result<(), DocError> {
+        self.doc.get_map("meta").delete("providerSessions")?;
+        self.commit();
+        Ok(())
+    }
+
+    /// Removes the message and everything after it, and says how many entries went.
+    pub fn truncate_messages(&self, message_id: &str) -> Result<usize, DocError> {
+        let messages = self.doc.get_list("messages");
+        let len = messages.len();
+        let at = (0..len).find(|ix| {
+            let Some(loro::ValueOrContainer::Container(loro::Container::Map(entry))) = messages.get(*ix) else {
+                return false;
+            };
+            matches!(
+                entry.get("id"),
+                Some(loro::ValueOrContainer::Value(LoroValue::String(id))) if id.as_str() == message_id
+            )
+        });
+        let Some(at) = at else { return Ok(0) };
+        messages.delete(at, len - at)?;
+        self.commit();
+        Ok(len - at)
     }
 
     pub fn provider_switched(&self) -> bool {

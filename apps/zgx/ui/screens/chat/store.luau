@@ -162,6 +162,14 @@ function M.retry(id: string, message: string)
 	quietly(ui.call("chat.retry", { id = id, message = message }))
 end
 
+function M.rewind_preview(id: string, message: string): any
+	return ui.call("chat.rewind_preview", { id = id, message = message })
+end
+
+function M.rewind(id: string, message: string, state: string?): any
+	return ui.call("chat.rewind", { id = id, message = message, state = state })
+end
+
 function M.interrupt(id: string)
 	quietly(ui.call("chat.interrupt", id))
 end

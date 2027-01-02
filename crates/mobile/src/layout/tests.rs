@@ -121,6 +121,22 @@ fn streaming_converges_to_full_parse() {
 }
 
 #[test]
+fn only_delivered_messages_of_the_user_can_be_gone_back_to() {
+    let mut w = worker(390.0);
+    w.input = debug_input(
+        vec![
+            DebugEntry { id: "u".into(), user: true, text: "Hello".into(), streaming: false },
+            DebugEntry { id: "a".into(), user: false, text: "Hi".into(), streaming: false },
+        ],
+        false,
+    );
+    w.input.pending = vec![rows::PendingUser { id: "p".into(), text: "Not sent yet".into() }];
+    let frame = w.pass();
+    let ids: Vec<Option<String>> = (0..frame.row_count()).map(|i| frame.prompt_id(i)).collect();
+    assert_eq!(ids, [Some("u".to_owned()), None, None]);
+}
+
+#[test]
 fn agent_messages_show_their_sender_over_the_bubble() {
     let mut w = worker(390.0);
     let id = "cd27c5c2-0000-4000-8000-000000000000";
@@ -132,6 +148,7 @@ fn agent_messages_show_their_sender_over_the_bubble() {
     assert!(d.text.contains("Windows lane: done."), "{}", d.text);
     assert!(!d.text.contains("send_message") && !d.text.contains("cd27c5c2"), "{}", d.text);
     assert_eq!(frame.message_text(0).as_deref(), Some("Windows lane: done."));
+    assert_eq!(frame.prompt_id(0), None);
     assert!(d.widgets.iter().any(|w| matches!(&w.kind, display::WidgetKind::Icon { name, .. } if name == "bubble.left")));
     assert!(d.links.is_empty());
     let bubble = d.boxes.iter().find(|b| b.color == display::ColorRole::UserBubble).unwrap();

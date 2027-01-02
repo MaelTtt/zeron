@@ -520,12 +520,14 @@ fn window_now(
 
 pub const MCP_PROXY_SUBCOMMAND: &str = "mcp-proxy";
 
-pub type TurnListener = Arc<dyn Fn(&str, &str) + Send + Sync>;
+pub type TurnListener = Arc<dyn Fn(&str, &str, &str) + Send + Sync>;
 
 #[path = "warm_start.rs"]
 mod warm_start;
 #[path = "limit_resume.rs"]
 mod limit_resume;
+#[path = "rewind.rs"]
+mod rewind;
 pub use limit_resume::LimitLookup;
 pub(crate) use limit_resume::resets_at;
 pub use warm_start::WarmOutcome;
@@ -855,9 +857,9 @@ impl SessionsEngine {
         let _ = self.inner.turn_listener.set(listener);
     }
 
-    fn note_turn_start(&self, chat_id: &str, cwd: &str) {
+    fn note_turn_start(&self, chat_id: &str, message_id: &str, cwd: &str) {
         if let Some(listener) = self.inner.turn_listener.get() {
-            listener(chat_id, cwd);
+            listener(chat_id, message_id, cwd);
         }
     }
 
@@ -1543,7 +1545,7 @@ impl SessionsEngine {
                     }
                     lock(&self.inner.last_requests).insert(chat_id.to_string(), request.clone());
                 }
-                self.note_turn_start(chat_id, &request.cwd);
+                self.note_turn_start(chat_id, &user_id, &request.cwd);
                 if self.is_live(chat_id, &run_id) {
                     if bootstrap.is_some() {
                         history_sent.store(true, std::sync::atomic::Ordering::Release);
@@ -1620,7 +1622,10 @@ impl SessionsEngine {
 
         let mut resume_injected = false;
         if request.resume.is_none() {
-            let live = |id: &String| !self.inner.resume_was_rejected(chat_id, id);
+            let rewound = handle.doc().rewind_mark().unwrap_or_default();
+            let live = |id: &String| {
+                !self.inner.resume_was_rejected(chat_id, id) && !rewound.dropped_sessions.contains(id)
+            };
             request.resume = self
                 .inner
                 .resume_for(chat_id, &request.cwd, harness_id)
@@ -2168,7 +2173,7 @@ impl SessionsEngine {
             Some(Ok(true)) => {}
         }
         if let Some(request) = self.last_request(chat_id) {
-            self.note_turn_start(chat_id, &request.cwd);
+            self.note_turn_start(chat_id, &user_id, &request.cwd);
         }
         if self.is_live(chat_id, &run_id) {
             if bootstrap.is_some() {
@@ -4348,6 +4353,7 @@ enum ProviderSession<'a> {
 fn note_fork_history_session(doc: &SessionDoc, carried: bool, session_id: &str) {
     if carried && !session_id.is_empty() {
         let _ = doc.set_fork_history_session(session_id);
+        rewind::history_carried(doc);
     }
 }
 
@@ -4446,10 +4452,19 @@ impl Inner {
             .and_then(|ws| ws.chat(chat_id).ok().flatten())
             .is_some_and(|chat| chat.parent_chat_id.is_some());
         let switched = doc.provider_switched();
-        if native_command(prompt, harness_id) || !(side_chat || switched) {
+        let rewound = doc.rewind_mark().is_some_and(|mark| mark.pending);
+        if native_command(prompt, harness_id) || !(side_chat || switched || rewound) {
             return None;
         }
         let mut entries = doc.read_entries().unwrap_or_default();
+        if rewound {
+            entries.retain(|entry| Some(entry.id.as_str()) != current);
+            return format_history_prompt(
+                &entries,
+                prompt,
+                "The user went back to an earlier point of this conversation, so this turn is continuing in a fresh session. The conversation up to that point is below as context; answer the final request as its direct continuation. Tool calls listed below ran in the previous session — do not assume their state is still live, and check files before relying on what they held.",
+            );
+        }
         let watermark = match provider {
             ProviderSession::Continued(session) if switched => doc
                 .provider_session(harness_id.as_str())
@@ -6410,7 +6425,8 @@ async fn drive_run(
                 _execution_lease = Some(lease.clone());
                 controls.execution_lease = Some(lease);
                 if let Some(listener) = inner.turn_listener.get() {
-                    listener(&chat_id, &request.cwd);
+                    let message_id = if resume_state.idle { "" } else { &resume_state.user_message_id };
+                    listener(&chat_id, message_id, &request.cwd);
                 }
                 let mut wire_request = request;
                 if !matches!(harness_id, HarnessId::Cursor | HarnessId::Opencode) {
@@ -8007,7 +8023,7 @@ async fn drive_run(
                     .map(|known| known.session_id.clone())
                     .filter(|id| !id.is_empty())
             {
-                let _ = doc.set_fork_history_session(&session);
+                note_fork_history_session(&doc, true, &session);
             }
             continue;
         }

@@ -13,6 +13,7 @@ local FileLinks = require("@app/screens/chat/file_links")
 local LinkChips = require("@app/screens/chat/link_chips")
 local LinkMenu = require("@app/screens/chat/link_menu")
 local Find = require("@app/screens/chat/find")
+local rewind = require("@app/screens/chat/rewind")
 local boundary = require("@app/screens/shell/boundary")
 
 local pictures = ReplyImages.for_session(function(): any
@@ -259,6 +260,12 @@ local function Session(id: Id?): Node
 								store.retry(s, message)
 							end
 						end,
+						on_rewind = function(message: string)
+							local s = which()
+							if s then
+								rewind.ask(s, message)
+							end
+						end,
 						on_attach = shared.attach_quote,
 						pictures = pictures,
 						sent_pictures = sent_pictures,
@@ -282,6 +289,7 @@ local function Session(id: Id?): Node
 			}
 		end, { w_full = true, grow = 1, min_h = 0 }),
 		lanes.Overlay(),
+		rewind.Dialog(),
 	}
 end
 

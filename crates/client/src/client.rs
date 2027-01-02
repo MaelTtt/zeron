@@ -19,6 +19,7 @@ use crate::demo::DemoHost;
 use crate::error::{ClientError, Result};
 use crate::events::{ClientEvent, ClientListener, EventPump};
 use crate::live::LiveBackend;
+use crate::rewind::{RewindPreview, Rewound};
 use crate::rpc::{FolderListing, ProgressFn, QUEUED_ATTACHMENTS_MIN, RepoRef, capability};
 use crate::session::{HostCapabilities, OutgoingAttachment, RoomState, SessionCore, SessionHandle};
 use crate::workspace::{SearchHit, WorkspaceSnapshot, WorkspaceStore};
@@ -1003,6 +1004,48 @@ impl Client {
             )
             .await?;
         Ok(reply["stopped"].as_bool().unwrap_or(false))
+    }
+
+    async fn rewind_call<T: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        chat_id: &str,
+        message_id: &str,
+        restore_from: Option<&str>,
+    ) -> Result<T> {
+        let chat = self
+            .inner
+            .workspace
+            .chat(chat_id)
+            .ok_or_else(|| ClientError::NotFound(chat_id.to_owned()))?;
+        let reply = self
+            .inner
+            .host_rpc(
+                &chat.device_id,
+                method,
+                serde_json::json!({
+                    "chatId": chat_id,
+                    "messageId": message_id,
+                    "restoreFrom": restore_from,
+                }),
+            )
+            .await?;
+        serde_json::from_value(reply).map_err(|e| ClientError::Internal(e.to_string()))
+    }
+
+    /// What going back to this message would remove, and the files it could put back.
+    pub async fn preview_rewind(&self, chat_id: &str, message_id: &str) -> Result<RewindPreview> {
+        self.rewind_call(zeron_rpc::methods::PREVIEW_REWIND, chat_id, message_id, None).await
+    }
+
+    /// `restore_from` is the previewed files' `state`, to put them back too.
+    pub async fn rewind(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+        restore_from: Option<&str>,
+    ) -> Result<Rewound> {
+        self.rewind_call(zeron_rpc::methods::REWIND_CHAT, chat_id, message_id, restore_from).await
     }
 
     pub fn rename_session(&self, chat_id: &str, title: &str) -> Result<()> {

@@ -15,6 +15,7 @@ mod host_stream;
 mod live;
 pub mod provider_login;
 pub mod providers;
+pub mod rewind;
 pub mod rpc;
 pub mod runtime;
 pub mod session;

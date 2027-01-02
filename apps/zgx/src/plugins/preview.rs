@@ -38,6 +38,7 @@ pub const BLOCKED: &[&str] = &[
     "chat.queue",
     "chat.queue_edit",
     "chat.queue_finish",
+    "chat.rewind",
     "chat.retry",
     "chat.remove_held",
     "chat.configure",

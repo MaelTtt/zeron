@@ -3,6 +3,8 @@ pub(crate) mod companions;
 mod git;
 mod providers;
 pub use providers::UsageWindowInfo;
+mod rewind;
+pub use rewind::*;
 mod session;
 mod voice;
 pub use voice::*;
@@ -202,6 +204,20 @@ impl CoreClient {
     pub async fn stop_waiting(&self, chat_id: String) -> CoreResult<bool> {
         let client = self.client.clone();
         on_runtime(async move { client.stop_waiting(&chat_id).await }).await
+    }
+
+    pub async fn preview_rewind(&self, chat_id: String, message_id: String) -> CoreResult<RewindPreview> {
+        let client = self.client.clone();
+        on_runtime(async move { client.preview_rewind(&chat_id, &message_id).await })
+            .await
+            .map(Into::into)
+    }
+
+    pub async fn rewind(&self, chat_id: String, message_id: String, restore_from: Option<String>) -> CoreResult<Rewound> {
+        let client = self.client.clone();
+        on_runtime(async move { client.rewind(&chat_id, &message_id, restore_from.as_deref()).await })
+            .await
+            .map(Into::into)
     }
 
     pub fn rename_session(&self, chat_id: String, title: String) -> CoreResult<()> {

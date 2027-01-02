@@ -745,6 +745,7 @@
     },
     "transcript": {
       "copy_message": "拷贝消息",
+      "rewind": "编辑并回到此处",
       "switched": "已从 {from} 切换到 {to}",
       "message_from": "消息来自",
       "not_delivered": "未送达——重新发送",
@@ -3188,6 +3189,28 @@
       "title": "添加项目以开始使用",
       "body": "项目是你的一台设备上的文件夹。",
       "action": "添加项目"
+    },
+    "rewind": {
+      "title": "回到这条消息？",
+      "body": "{n, plural, other {这条消息及其后的所有内容（共 # 条消息）将从对话中永久移除。}}它的文字会回到输入框，供你修改后重新发送。",
+      "confirm": "回到此处",
+      "restore": "{n, plural, other {同时将 # 个文件恢复原样}}",
+      "restore_note": "这会撤销发送该消息后此文件夹中的所有更改，包括你自己和其他对话的更改。提交会保留。",
+      "files_unknown": "文件保持不变：没有为这条消息保存文件。只有 git 文件夹中、此功能加入后发送的消息才会保存。",
+      "files_same": "此消息之后没有文件更改。",
+      "beside": "文件保持不变：“{title}”正在同一文件夹中工作。",
+      "change_remove": "移除",
+      "change_bring": "恢复",
+      "change_revert": "改回",
+      "more_files": "{n, plural, other {还有 # 个文件}}",
+      "files_restored": "{n, plural, other {已恢复 # 个文件}}",
+      "files_left": "{n, plural, other {# 个文件无法恢复}}",
+      "stale": "查看期间文件发生了更改。未做任何操作，请重试。",
+      "working": "请先停止此对话，再返回。",
+      "gone": "该消息已不在此对话中。",
+      "beside_now": "另一个对话正在同一文件夹中工作。未做任何操作。",
+      "offline": "无法连接到此对话所在的电脑。未做任何操作。",
+      "failed": "无法回到这条消息。"
     },
     "link_notice": {
       "offline_intent": "离线中——恢复连接后将发送消息。",

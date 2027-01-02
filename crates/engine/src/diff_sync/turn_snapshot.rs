@@ -37,6 +37,74 @@ impl TreeSnapshot {
     pub(super) fn apply_to(&self, cmd: &mut tokio::process::Command) {
         self.store.apply_to(cmd);
     }
+
+    pub(super) fn skipped(&self) -> &[Vec<u8>] {
+        &self.skipped
+    }
+
+    /// Keeps this snapshot's own objects in `objects`, past the snapshot's life.
+    pub(super) async fn persist_into(&self, objects: PathBuf) -> std::io::Result<()> {
+        let store = self.store.clone();
+        tokio::task::spawn_blocking(move || link_objects(&store.objects_dir(), &objects))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
+    /// A snapshot whose objects were kept by [`Self::persist_into`].
+    pub(super) async fn reopen(
+        repos: &Repos,
+        root: &Path,
+        objects: &Path,
+        tree: String,
+        skipped: Vec<Vec<u8>>,
+    ) -> Result<Self, EngineError> {
+        let mut store = ObjectStore::create(repos, root, None).await?;
+        let mut alternates = alternates_value(&[objects]);
+        alternates.push(ALTERNATES_SEPARATOR.to_string());
+        alternates.push(&store.alternates);
+        store.alternates = alternates;
+        Ok(Self {
+            tree,
+            store: Arc::new(store),
+            skipped: Arc::new(skipped),
+        })
+    }
+
+    pub(super) async fn git(
+        &self,
+        root: &Path,
+        index: &str,
+        args: &[&str],
+        stdin: Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, EngineError> {
+        let index = self.store.dir.join(index);
+        let failed = |why: String| {
+            EngineError::Other(format!("git {}: {why}", args.first().unwrap_or(&"")))
+        };
+        let output = snapshot_git(root, &self.store, &index, args, stdin)
+            .await
+            .map_err(|e| failed(e.to_string()))?;
+        if !output.status.success() {
+            return Err(failed(String::from_utf8_lossy(&output.stderr).trim().to_owned()));
+        }
+        Ok(output.stdout)
+    }
+}
+
+fn link_objects(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            link_objects(&entry.path(), &target)?;
+        } else if !target.exists() && std::fs::hard_link(entry.path(), &target).is_err() {
+            let partial = to.join(format!("tmp-{}", uuid::Uuid::new_v4()));
+            std::fs::copy(entry.path(), &partial)?;
+            std::fs::rename(&partial, &target)?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug)]

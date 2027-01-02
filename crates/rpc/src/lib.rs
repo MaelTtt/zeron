@@ -153,6 +153,8 @@ pub mod methods {
     pub const READ_BACKGROUND_TASK_OUTPUT: &str = "ReadBackgroundTaskOutput";
     pub const AWAIT_BACKGROUND: &str = "AwaitBackground";
     pub const STOP_WAITING: &str = "StopWaiting";
+    pub const PREVIEW_REWIND: &str = "PreviewRewind";
+    pub const REWIND_CHAT: &str = "RewindChat";
     pub const REGISTER_DELEGATED_TASK: &str = "RegisterDelegatedTask";
     pub const NOTE_HANDED: &str = "NoteHanded";
     pub const UPDATE_DELEGATED_TASK: &str = "UpdateDelegatedTask";

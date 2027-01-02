@@ -20,6 +20,7 @@ use crate::repos::{CheckoutIdentity, Repos};
 use crate::workspace_host::WorkspaceHost;
 
 mod git_status;
+mod rewind_files;
 mod turn_snapshot;
 
 pub use turn_snapshot::{TreeSnapshot, snapshot_tree};
@@ -221,6 +222,7 @@ impl CheckoutDiffSync {
     ) -> Self {
         let (diffs_tx, _) = watch::channel(Vec::new());
         turn_snapshot::sweep_stale_stores(repos.data_dir());
+        rewind_files::sweep(repos.data_dir());
         let sync = Self {
             inner: Arc::new(DiffSyncInner {
                 repos,
@@ -339,9 +341,10 @@ impl CheckoutDiffSync {
         }
     }
 
-    pub fn note_turn_start(&self, chat_id: &str, cwd: &str) {
+    pub fn note_turn_start(&self, chat_id: &str, message_id: &str, cwd: &str) {
         let inner = Arc::downgrade(&self.inner);
         let chat_id = chat_id.to_string();
+        let message_id = message_id.to_string();
         let cwd = PathBuf::from(cwd);
         tokio::spawn(async move {
             let Some(inner) = inner.upgrade() else { return };
@@ -354,6 +357,19 @@ impl CheckoutDiffSync {
             };
             match snapshot_tree(&inner.repos, &identity.root).await {
                 Ok(tree) => {
+                    if !message_id.is_empty()
+                        && let Err(err) = rewind_files::keep(
+                            &inner.repos,
+                            &chat_id,
+                            &message_id,
+                            &identity.root,
+                            &tree,
+                        )
+                        .await
+                    {
+                        tracing::warn!(chat = %chat_id, error = %err,
+                            "diff-sync: the files at this message weren't kept");
+                    }
                     lock(&inner.turn_trees).insert(
                         chat_id,
                         TurnSnapshot {

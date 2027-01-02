@@ -74,6 +74,7 @@ class TranscriptActions(
     val act: (String) -> Unit = {},
     /** The chat whose folder a reply's relative picture paths are read from. */
     val chatId: String = "",
+    val rewind: ((messageId: String) -> Unit)? = null,
 )
 
 /** The layout's text is set for iOS; here it is closer to the desktop's. */
@@ -292,6 +293,7 @@ private fun RowMenu(
                 if (block.isNotEmpty()) sh.zeron.android.ui.MenuAction("Copy", ZIcons.Copy) { clipboard.setText(AnnotatedString(block)) } else null,
                 if (!message.isNullOrEmpty() && message != block) sh.zeron.android.ui.MenuAction("Copy message", ZIcons.Chat) { clipboard.setText(AnnotatedString(message)) } else null,
                 if (selectable.isNotEmpty()) sh.zeron.android.ui.MenuAction("Select text", ZIcons.Text) { actions.showText("Select text", selectable, false) } else null,
+                actions.rewind?.let { back -> frame.promptId(p.index)?.let { id -> sh.zeron.android.ui.MenuAction("Edit and go back here", ZIcons.Rename) { back(id) } } },
             ),
         )
     }

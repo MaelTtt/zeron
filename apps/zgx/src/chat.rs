@@ -1139,6 +1139,11 @@ pub fn install(_cx: &mut WindowContext, host: &ScriptHost) {
         let v = pick(&args);
         { let allowed = crate::plugins::preview::refuse("chat.queue_finish"); async move { allowed?; v.finish_edit(args).await.map(|_| Value::Nil).map_err(String::from) } }
     });
+    host.async_action("chat.rewind_preview", move |args| async move { rewind(args, "PreviewRewind").await.map_err(String::from) });
+    host.async_action("chat.rewind", move |args| {
+        let allowed = crate::plugins::preview::refuse("chat.rewind");
+        async move { allowed?; rewind(args, "RewindChat").await.map_err(String::from) }
+    });
     host.async_action("chat.refs", move |args| async move { refs(args).await.map_err(String::from) });
 }
 
@@ -4466,6 +4471,68 @@ async fn stop_waiting(id: String) -> Result<Value, Outcome> {
         .await
         .map_err(|e| engine::outcome(&e))?;
     Ok(Value::Bool(answer["stopped"].as_bool() == Some(true)))
+}
+
+fn rewind_refusal(error: &str) -> Outcome {
+    let says = |words: &str| error.contains(words);
+    if says("files changed since you looked") {
+        "stale"
+    } else if says("Stop this chat") {
+        "working"
+    } else if says("no longer in this chat") {
+        "gone"
+    } else if says("in the same folder") {
+        "beside"
+    } else {
+        engine::outcome(error)
+    }
+}
+
+async fn rewind(args: Value, method: &str) -> Result<Value, Outcome> {
+    let id = args.field("id").map(text).unwrap_or_default();
+    let message = args.field("message").map(text).unwrap_or_default();
+    if id.is_empty() || message.is_empty() {
+        return Err("missing");
+    }
+    let chats = CHATS.with(Rc::clone);
+    let mut params = json!({ "chatId": id, "messageId": message });
+    if let Some(state) = args.field("state").map(text).filter(|state| !state.is_empty()) {
+        params["restoreFrom"] = json!(state);
+    }
+    if let Some(t) = chats.chat(&id).and_then(|c| chats.target(&c)) {
+        params["targetDeviceId"] = json!(t);
+    }
+    let answer = engine::get().call(method, params).await.map_err(|e| rewind_refusal(&e))?;
+    Ok(rewind_value(&answer))
+}
+
+fn rewind_value(answer: &Json) -> Value {
+    let (words, paths) = split_attachments(answer["text"].as_str().unwrap_or_default());
+    let attachments: Vec<Value> = paths.iter().map(|path| queued_attachment(path)).collect();
+    let files = &answer["files"];
+    let count = |value: &Json| Value::from(value.as_f64().unwrap_or(0.));
+    let listed: Vec<Value> = files["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|file| {
+            Value::record([
+                ("path", Value::from(file["path"].as_str().unwrap_or_default())),
+                ("change", Value::from(file["change"].as_str().unwrap_or_default())),
+            ])
+        })
+        .collect();
+    Value::record([
+        ("text", Value::from(words.as_str())),
+        ("attachments", Value::List(attachments.into())),
+        ("messages", count(&answer["messages"])),
+        ("files", if files["state"].is_string() { Value::List(listed.into()) } else { Value::Nil }),
+        ("total", count(&files["total"])),
+        ("state", files["state"].as_str().map_or(Value::Nil, Value::from)),
+        ("restored", count(&files["restored"])),
+        ("left", count(&json!(files["left"].as_array().map_or(0, Vec::len)))),
+        ("beside", answer["workingBeside"].as_str().map_or(Value::Nil, Value::from)),
+    ])
 }
 
 thread_local! {

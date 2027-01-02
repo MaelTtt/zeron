@@ -174,6 +174,7 @@ fun SessionScreen(
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableStateOf<TextSheet?>(null) }
     var viewing by remember { mutableStateOf<ImageBitmap?>(null) }
+    var rewindTo by remember(chatId) { mutableStateOf<String?>(null) }
     val actions = remember(chatId) {
         suspend fun read(ref: String): ByteArray? = readPicture(core, handle.composer().host.deviceId, chatId, ref)
         val open: (String) -> Unit = { ref ->
@@ -201,6 +202,7 @@ fun SessionScreen(
             openSubagent = { doc, title, running -> onOpenSubagent(chatId, doc, title, running) },
             act = { action -> if (action == "sign-in") signInTarget(model, chatId)?.let { onOpenAccounts(it, true) } },
             chatId = chatId,
+            rewind = { rewindTo = it },
         )
     }
     val draft = remember(chatId) { ComposerModel(model.drafts.load(chatId)) }
@@ -414,6 +416,7 @@ fun SessionScreen(
     }
 
     viewing?.let { ImageViewer(it) { viewing = null } }
+    rewindTo?.let { RewindSheet(model, chatId, it) { rewindTo = null } }
 
     if (confirmDelete) {
         val name = row?.takeIf { it.hasTitle }?.title ?: "New session"
