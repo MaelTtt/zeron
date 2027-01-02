@@ -218,6 +218,37 @@ impl RunJournal {
         validated_journal_path(&self.dir, chat_id, "stopped")
     }
 
+    fn limit_path(&self, chat_id: &str) -> Result<PathBuf, JournalError> {
+        validated_journal_path(&self.dir, chat_id, "limit")
+    }
+
+    pub fn note_limit_wait(&self, chat_id: &str, wait: &str) {
+        let written = self
+            .limit_path(chat_id)
+            .and_then(|path| Ok(std::fs::write(path, wait)?));
+        if let Err(err) = written {
+            tracing::warn!(chat = %chat_id, error = %err, "limit marker write failed");
+        }
+    }
+
+    pub fn limit_waits(&self) -> Vec<(String, String)> {
+        std::fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                (path.extension()? == "limit").then_some(())?;
+                Some((path.file_stem()?.to_str()?.to_owned(), std::fs::read_to_string(&path).ok()?))
+            })
+            .collect()
+    }
+
+    pub fn clear_limit_wait(&self, chat_id: &str) {
+        if let Ok(path) = self.limit_path(chat_id) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
     pub fn resume_attempts(&self, chat_id: &str, since_ms: i64) -> u32 {
         let Ok(path) = self.attempts_path(chat_id) else {
             return 0;

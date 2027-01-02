@@ -596,6 +596,7 @@ pub enum WaitingKind {
     Agent,
     Process,
     SubagentChat,
+    UsageLimit,
     #[serde(other)]
     Other,
 }

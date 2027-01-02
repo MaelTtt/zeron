@@ -3195,7 +3195,9 @@
       "reconnecting_intent": "正在重新连接——连接恢复后将发送消息。",
       "reconnecting": "正在重新连接…",
       "the_host": "主机",
-      "unreachable": "无法连接到{host}——连接恢复后将发送消息。"
+      "unreachable": "无法连接到{host}——连接恢复后将发送消息。",
+      "limit": "正在等待：{limit}。之后此对话会自动继续。",
+      "limit_stop": "停止等待"
     },
     "lane_tab": {
       "subagent": "子智能体",

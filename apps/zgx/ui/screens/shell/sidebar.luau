@@ -1021,7 +1021,7 @@ local function stop_waiting_entry(chats: { sessions.Chat }): any
 	for _, c in chats do
 		if c.status == "waiting" then
 			for _, w in c.waiting or {} do
-				if w.kind == "process" then
+				if w.kind == "process" or w.kind == "limit" then
 					table.insert(waiting, c.id)
 					break
 				end

@@ -392,6 +392,13 @@ fun SessionScreen(
                 Box(Modifier.fillMaxWidth().padding(end = 16.dp)) {
                     Banner(composer, connectivity?.state, onRetry = { runCatching { handle.retryDelivery() } }, cloud = if (isCloud) model.cloud else null, chatId = chatId, deviceId = row?.deviceId)
                 }
+                val waiting = row?.takeIf { it.waitsOnProcess }?.let(::waitingLine)
+                if (waiting != null) {
+                    val scope = rememberCoroutineScope()
+                    Box(Modifier.fillMaxWidth().padding(end = 16.dp)) {
+                        StatusBanner(waiting, "Stop waiting" to { scope.launch { runCatching { core.stopWaiting(chatId) } } })
+                    }
+                }
                 val input = composer.openInput
                 TodoStrip(chatId, composer.todos, live = composer.live.turnRunning || input != null)
                 if (input != null) {

@@ -143,6 +143,10 @@ test("the connection notice follows production's cases", function()
 	expect(text({ connection = "offline" })).to_be("Offline")
 	expect(text({ connection = "offline", intent = true })).to_be("Offline — messages will send when you're back online.")
 	expect(text({ connection = "unsaved" })).to_be(nil)
+	local limit = LinkNotice.of { limit = "Claude's limit to reset at 03:42" } :: any
+	expect(limit.text).to_be("Waiting on Claude's limit to reset at 03:42. This chat then continues by itself.")
+	expect(limit.stops_waiting).to_be(true)
+	expect(text({ limit = "Claude's limit to reset at 03:42", connection = "offline" })).to_be("Offline")
 end)
 
 test("the composer says when the connection or the chat's host is gone", function()

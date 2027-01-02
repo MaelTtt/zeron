@@ -445,6 +445,19 @@ impl EngineCore {
             registry.clone(),
             repos.clone(),
         ));
+        if !holds_work && !runner::is_cloud_platform() {
+            let accounts = agent_accounts.clone();
+            sessions.set_limit_lookup(Arc::new(move |harness| {
+                let accounts = accounts.clone();
+                Box::pin(async move {
+                    if harness == HarnessId::Mock {
+                        return None;
+                    }
+                    let listed = accounts.list(true).await.ok()?;
+                    sessions::resets_at(&listed.accounts, harness)
+                })
+            }));
+        }
         let diff_sync = CheckoutDiffSync::start(repos.clone(), workspace.clone(), &device_id, edge);
         let turn_diff = diff_sync.clone();
         sessions.set_turn_listener(Arc::new(move |chat_id, cwd| {

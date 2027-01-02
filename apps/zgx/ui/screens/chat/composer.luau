@@ -621,6 +621,20 @@ local function Composer(): Node
 			end
 		end
 	end)
+	local limit = ui.computed(function(): string?
+		local id = session_id:get()
+		for _, c in if id then sessions.now:get().chats else {} do
+			if c.id == id then
+				for _, w in c.waiting or {} do
+					if w.kind == "limit" then
+						return w.label
+					end
+				end
+				break
+			end
+		end
+		return nil
+	end)
 	local notice = ui.computed(function(): any
 		local mine = own_notice:get()
 		if mine then
@@ -655,6 +669,7 @@ local function Composer(): Node
 			host_unreachable = host_unreachable,
 			host = host,
 			intent = intent,
+			limit = limit:get(),
 		}
 	end)
 
@@ -1334,7 +1349,16 @@ local function Composer(): Node
 			on_dismiss_notice = function()
 				own_notice:set(nil)
 			end,
-			on_notice_action = machine.wake,
+			on_notice_action = function()
+				local id, shown = session_id:peek(), notice:peek()
+				if id and shown and shown.stops_waiting then
+					sessions.stop_waiting(id):after(function() end, function()
+						own_notice:set { tone = "danger", key = "shell.activity.stop_waiting_failed", dismissable = true }
+					end)
+				else
+					machine.wake()
+				end
+			end,
 			alerts = machine.alerts,
 			on_alert_action = machine.on_alert,
 			on_dismiss_alert = machine.dismiss,

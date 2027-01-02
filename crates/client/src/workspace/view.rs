@@ -428,7 +428,9 @@ fn build_row(chat: &Chat, rc: &RowContext<'_>, cx: &DeriveContext<'_>) -> Arc<Se
     };
     let waits_on_process = indicator == ChatIndicator::Waiting
         && zeron_proto::view::waiting(session, cx.now)
-            .is_some_and(|w| w.on.iter().any(|on| on.kind == WaitingKind::Process));
+            .is_some_and(|w| {
+                w.on.iter().any(|on| matches!(on.kind, WaitingKind::Process | WaitingKind::UsageLimit))
+            });
     let waiting = session.filter(|_| own == ChatIndicator::Waiting);
     let waiting_on = waiting
         .and_then(|s| zeron_proto::view::waiting(Some(s), cx.now))

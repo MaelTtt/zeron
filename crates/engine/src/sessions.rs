@@ -401,6 +401,7 @@ struct Inner {
     held_ends: Mutex<HashMap<String, HeldEnd>>,
     resuming: Mutex<std::collections::HashSet<String>>,
     runtime_waits: Mutex<HashMap<String, zeron_proto::SessionWaiting>>,
+    limits: limit_resume::LimitResume,
     cli_shim_ready: std::sync::atomic::AtomicBool,
     wait_state: Mutex<HashMap<String, ChatWaitState>>,
     auth_dispatches: Mutex<HashMap<String, HashMap<Option<u64>, GrantDispatchBuffer>>>,
@@ -523,6 +524,10 @@ pub type TurnListener = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 #[path = "warm_start.rs"]
 mod warm_start;
+#[path = "limit_resume.rs"]
+mod limit_resume;
+pub use limit_resume::LimitLookup;
+pub(crate) use limit_resume::resets_at;
 pub use warm_start::WarmOutcome;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -595,6 +600,7 @@ impl SessionsEngine {
                 held_ends: Mutex::new(HashMap::new()),
                 resuming: Mutex::default(),
                 runtime_waits: Mutex::new(HashMap::new()),
+                limits: Default::default(),
                 cli_shim_ready: std::sync::atomic::AtomicBool::new(
                     zeron_harness::zeron_cli_bin_dir().is_some(),
                 ),
@@ -925,6 +931,9 @@ impl SessionsEngine {
     }
 
     pub fn stop_waiting(&self, chat_id: &str) -> bool {
+        if self.stop_limit_wait(chat_id) {
+            return true;
+        }
         let Some(turn) = lock(&self.inner.runs).get(chat_id).map(|h| h.turn.clone()) else {
             return false;
         };
@@ -3184,6 +3193,9 @@ impl Inner {
         outcome: Option<DoneStatus>,
     ) {
         let now = Utc::now();
+        if status == SessionStatus::Working {
+            self.drop_limit_wait(chat_id);
+        }
         let delegated = self.delegated_waits(chat_id);
         let resumes = {
             let mut resuming = lock(&self.resuming);
@@ -3313,7 +3325,10 @@ impl Inner {
         chat_id: &str,
         delegated: Option<Vec<zeron_proto::WaitingOn>>,
     ) -> Option<zeron_proto::SessionWaiting> {
-        let runtime = lock(&self.runtime_waits).get(chat_id).cloned();
+        let runtime = lock(&self.runtime_waits)
+            .get(chat_id)
+            .cloned()
+            .or_else(|| self.limits.wait_of(chat_id).map(|wait| wait.waiting()));
         let Some(delegated) = delegated else {
             return runtime;
         };
@@ -4745,8 +4760,12 @@ fn answered_in(entries: &[SessionMessageEntry], user_id: &str) -> bool {
 }
 
 fn revival_prompt(original: &str) -> String {
+    continue_prompt(original, "was cut off before it finished (Zeron restarted)")
+}
+
+fn continue_prompt(original: &str, what: &str) -> String {
     format!(
-        "Your previous turn was cut off before it finished (Zeron restarted). Continue \
+        "Your previous turn {what}. Continue \
          where you left off. Anything you already completed, such as edits, commands or \
          commits, is done: check before repeating it. The request is below for \
          reference; if it is not in your history yet, handle it now.\n\n\
@@ -8065,6 +8084,7 @@ async fn drive_run(
             event.clone()
         };
         inner.publish_with_execution_key(&chat_id, &published_event, event_exec_key.as_deref());
+        inner.watch_for_limit(&chat_id, &event);
 
         let skip_fold = matches!(&event, AgentEvent::SessionStarted { .. }) && !folded.is_empty();
         if !skip_fold {

@@ -3195,7 +3195,9 @@
       "reconnecting_intent": "Reconnecting — messages will send once the connection recovers.",
       "reconnecting": "Reconnecting…",
       "the_host": "the host",
-      "unreachable": "Can't reach {host} — messages will send when it's reachable."
+      "unreachable": "Can't reach {host} — messages will send when it's reachable.",
+      "limit": "Waiting on {limit}. This chat then continues by itself.",
+      "limit_stop": "Stop waiting"
     },
     "lane_tab": {
       "subagent": "Subagent",

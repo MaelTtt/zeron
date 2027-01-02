@@ -1634,6 +1634,7 @@ fn waiting_value(on: &[zeron_proto::WaitingOn]) -> Value {
                 Value::from(match w.kind {
                     zeron_proto::WaitingKind::Agent => "agent",
                     zeron_proto::WaitingKind::SubagentChat => "chat",
+                    zeron_proto::WaitingKind::UsageLimit => "limit",
                     _ => "process",
                 }),
             ),

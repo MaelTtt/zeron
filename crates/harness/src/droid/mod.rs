@@ -1326,6 +1326,18 @@ impl<'a> Runner<'a> {
             .await;
             error = Some(message);
         }
+        if notification["reason"] == "model_usage_exhausted" {
+            use zeron_proto::run_errors::{ProviderProblem, provider_problem};
+            let known = |text: &String| provider_problem(text) == Some(ProviderProblem::LimitReached);
+            if !error.as_ref().is_some_and(known) {
+                let message = match error.as_deref().map(str::trim) {
+                    Some(said) if !said.is_empty() => format!("Droid usage limit reached. {said}"),
+                    _ => "Droid usage limit reached.".to_owned(),
+                };
+                self.emit(AgentEvent::Error { message: message.clone() }).await;
+                error = Some(message);
+            }
+        }
         self.finish(normalize::terminal(notification), error).await;
     }
 

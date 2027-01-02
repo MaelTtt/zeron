@@ -15,9 +15,10 @@ export type Link = {
 	host: string?,
 	intent: boolean?,
 	cloud: { line: Notice? }?,
+	limit: string?,
 }
 
-export type Notice = { text: string, tone: string?, spinner: boolean?, action: string? }
+export type Notice = { text: string, tone: string?, spinner: boolean?, action: string?, stops_waiting: boolean? }
 
 function M.of(link: Link): Notice?
 	local intent = link.intent == true
@@ -44,6 +45,13 @@ function M.of(link: Link): Notice?
 	if link.host_unreachable and intent then
 		local host = link.host or say("the_host", "the host")
 		return { text = say("unreachable", `Can't reach {host} — messages will send when it's reachable.`, { host = host }) }
+	end
+	if link.limit then
+		return {
+			text = say("limit", `Waiting on {link.limit}. This chat then continues by itself.`, { limit = link.limit }),
+			action = say("limit_stop", "Stop waiting"),
+			stops_waiting = true,
+		}
 	end
 	return nil
 end
