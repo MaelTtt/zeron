@@ -1,3 +1,5 @@
+mod chat_watch;
+pub use chat_watch::*;
 mod cloud;
 pub(crate) mod companions;
 mod git;
@@ -392,6 +394,25 @@ impl CoreClient {
     pub async fn unregister_push_target(&self) -> CoreResult<()> {
         let client = self.client.clone();
         on_runtime(async move { client.unregister_push_target().await }).await
+    }
+
+    /// Waits up to half an hour. Cancelling it lets the connection go.
+    pub async fn watch_chats(&self, chats: Vec<ChatSeen>) -> CoreResult<Option<Vec<ChatStanding>>> {
+        let client = self.client.clone();
+        let (_held, let_go) = tokio::sync::oneshot::channel::<()>();
+        let seen = chats.into_iter().map(ChatSeen::split).collect();
+        let told = on_runtime(async move {
+            tokio::select! {
+                told = client.watch_chats(seen) => told,
+                _ = let_go => Err(zc::ClientError::Closed),
+            }
+        })
+        .await?;
+        Ok(told.map(|chats| chats.into_iter().map(ChatStanding::join).collect()))
+    }
+
+    pub fn stir(&self) {
+        self.client.stir();
     }
 
     pub async fn list_refs(

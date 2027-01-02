@@ -73,6 +73,15 @@ pub(crate) fn registry_push_target(edge: &str, org_id: &str, device_id: &str) ->
     )
 }
 
+pub(crate) fn registry_watch(edge: &str, org_id: &str, device_id: &str) -> String {
+    format!(
+        "{}/registry/{}/watch?device={}",
+        edge.trim_end_matches('/'),
+        encode(org_id),
+        encode(device_id)
+    )
+}
+
 pub(crate) fn chat_ws(edge: &str, chat_id: &str, token: &str, device_id: &str) -> String {
     format!(
         "{}/chat2/{}/ws?token={}&device={}",

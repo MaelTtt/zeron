@@ -64,6 +64,11 @@ fn spawn_detector(detector: broadcast::Sender<()>) {
         let mut wall = SystemTime::now();
         let mut mono = Instant::now();
         loop {
+            if is_resting() {
+                until_awake().await;
+                wall = SystemTime::now();
+                mono = Instant::now();
+            }
             interval.tick().await;
             if OS_EVENTS.load(Ordering::Acquire) {
                 return;

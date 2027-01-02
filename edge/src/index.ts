@@ -237,6 +237,9 @@ const routeFetch = async (request: Request, env: Env, ctx: ExecutionContext, url
       if (parts[2] === "push" && request.method === "POST") {
         return forward(env.REGISTRY_ROOMS, room, request, auth, "/push", url.search);
       }
+      if (parts[2] === "watch" && request.method === "POST") {
+        return forward(env.REGISTRY_ROOMS, room, request, auth, "/watch", url.search);
+      }
       if (parts[2] === "push-target" && (request.method === "POST" || request.method === "DELETE")) {
         return forward(env.REGISTRY_ROOMS, room, request, auth, "/push-target", url.search);
       }

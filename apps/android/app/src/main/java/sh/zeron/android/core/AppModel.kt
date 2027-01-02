@@ -517,12 +517,26 @@ class AppModel(private val app: Application) {
     private val rest = object : Runnable {
         override fun run() {
             if (inForeground) return
-            if (voice.live || AgentWatchService.running) main.postDelayed(this, REST_RECHECK_MS) else _client.value?.onBackgroundIdle()
+            when {
+                voice.live -> main.postDelayed(this, REST_RECHECK_MS)
+                // The watcher rests the client itself, once the server waits in its place.
+                AgentWatchService.running -> _quiet.value = true
+                else -> _client.value?.onBackgroundIdle()
+            }
         }
     }
 
+    private val _quiet = MutableStateFlow(false)
+
+    /// The app has been out of sight long enough to let its connections go.
+    val quiet: StateFlow<Boolean> = _quiet.asStateFlow()
+
+    private val _networkChanges = MutableStateFlow(0)
+    val networkChanges: StateFlow<Int> = _networkChanges.asStateFlow()
+
     fun onForeground() {
         inForeground = true
+        _quiet.value = false
         main.removeCallbacks(rest)
         endDeliveryHold()
         _client.value?.onForeground()
@@ -553,9 +567,15 @@ class AppModel(private val app: Application) {
     /// The watch service ended with the app still backgrounded: let the
     /// client rest on the usual clock.
     fun agentWatchEnded() {
+        _quiet.value = false
         if (inForeground) return
         main.removeCallbacks(rest)
         main.postDelayed(rest, REST_AFTER_MS)
+    }
+
+    /// The system brought the app back for its bells alone, with nothing on screen.
+    fun startedUnseen() {
+        if (!inForeground) onBackground()
     }
 
     private fun endDeliveryHold() = DeliveryService.release(app)
@@ -577,10 +597,12 @@ class AppModel(private val app: Application) {
         setOnline = {
             Log.i("Zeron", "network: ${if (it) "online" else "no path"}")
             _client.value?.setNetworkOnline(it)
+            _networkChanges.value++
         },
         pathChanged = {
             Log.i("Zeron", "network: path changed")
             _client.value?.networkPathChanged()
+            _networkChanges.value++
         },
     )
 

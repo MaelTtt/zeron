@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -18,6 +19,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +30,10 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import sh.zeron.android.MainActivity
@@ -35,6 +41,10 @@ import sh.zeron.android.R
 import sh.zeron.android.ZeronApplication
 import sh.zeron.android.ui.BubbleActivity
 import uniffi.zeron_core.ChatIndicator
+import uniffi.zeron_core.ChatSeen
+import uniffi.zeron_core.ChatStanding
+import uniffi.zeron_core.ConnectivityState
+import uniffi.zeron_core.CoreClient
 import uniffi.zeron_core.SessionRow
 
 /// Posts the notifications of a chat whose bell is on: one that starts needing
@@ -175,6 +185,14 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
     private val ending = HashMap<String, Job>()
     private var held = false
     private var background = false
+    private var shown: String? = null
+
+    /// The client holds no connection, so its list stands still and [told] is what is known.
+    private var resting = false
+    private val told = HashMap<String, ChatStanding>()
+    private val awake by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "zeron:chat-watch").apply { setReferenceCounted(false) }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -200,11 +218,89 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
                         observe()
                     }
                 }
+                launch { model.quiet.collectLatest { quiet -> if (quiet) standBy() else catchUp() } }
                 model.workspace.collect { observe() }
             }
         }
-        if (intent == null) hold()
+        if (intent == null) {
+            hold()
+            model.startedUnseen()
+        }
         return START_STICKY
+    }
+
+    /// The server waits in the phone's place: the client lets its own connections go, and one
+    /// request stays open that is answered when a chat has something to say.
+    private suspend fun standBy() {
+        val client = model.client.filterNotNull().first()
+        val seen = HashMap<String, ChatSeen>()
+        combine(model.networkChanges, model.alerts.on) { _, chats -> chats }.collectLatest { chats ->
+            if (chats.isEmpty()) return@collectLatest
+            var retry = RETRY_MS
+            while (true) {
+                val told = try {
+                    client.watchChats(chats.map { seen[it] ?: ChatSeen(it, null, null) })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.i("Zeron", "chat watch: ${e.message}, again in ${retry / 1000} s")
+                    rest(client)
+                    // A server updating itself is back within moments; anything longer may sleep.
+                    if (retry <= RETRY_AWAKE_MS) awake.acquire(retry + AWAKE_MS)
+                    delay(retry)
+                    retry = (retry * 2).coerceAtMost(RETRY_MAX_MS)
+                    continue
+                }
+                if (told == null) {
+                    // An older server: stay connected, as it has nothing to wait with.
+                    if (resting) client.stir()
+                    resting = false
+                    delay(OLD_SERVER_MS)
+                    continue
+                }
+                retry = RETRY_MS
+                awake.acquire(AWAKE_MS)
+                rest(client)
+                for (chat in told) hear(chat, asked = seen.put(chat.chatId, ChatSeen(chat.chatId, chat.state, chat.turn)) != null)
+                save()
+            }
+        }
+    }
+
+    private fun rest(client: CoreClient) {
+        if (resting) return
+        resting = true
+        client.onBackgroundIdle()
+    }
+
+    private fun hear(chat: ChatStanding, asked: Boolean) {
+        if (chat.chatId !in model.alerts) return
+        val now = indicatorOf(chat.state) ?: return model.setAlert(chat.chatId, false)
+        val before = last.put(chat.chatId, now)
+        told[chat.chatId] = chat
+        val alert = alertFor(asked, before, chat)
+        if (alert != null || now != before) ending.remove(chat.chatId)?.cancel()
+        when (alert) {
+            ChatAlert.Asks -> ask(chat.chatId)
+            ChatAlert.Finished, ChatAlert.Failed -> end(chat.chatId, alert == ChatAlert.Failed, settle = !asked)
+            null -> if (before == ChatIndicator.AWAITING_INPUT && now != before) AgentNotifications.settled(this, chat.chatId)
+        }
+    }
+
+    /// Until the list has caught up it still shows what was going on before the rest.
+    private suspend fun catchUp() {
+        if (!resting) return
+        withTimeoutOrNull(CATCH_UP_MS) { model.connectivity.first { it?.state == ConnectivityState.CONNECTED } }
+        delay(SETTLE_MS)
+        resting = false
+        told.clear()
+        observe()
+    }
+
+    private fun row(chatId: String): SessionRow? {
+        val row = model.row(chatId) ?: return null
+        val chat = told[chatId]?.takeIf { resting } ?: return row
+        return row.copy(title = chat.title.ifBlank { row.title }, preview = chat.preview ?: row.preview, deviceOnline = true)
     }
 
     override fun onStart(owner: LifecycleOwner) {
@@ -235,6 +331,7 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
     private fun watched(): List<SessionRow> = model.alerts.on.value.mapNotNull(model::row).filter { !it.archived }
 
     private fun observe() {
+        if (resting) return
         val rows = watched()
         if (model.workspace.value?.synced == true) {
             val gone = model.alerts.on.value - rows.map { it.id }.toSet()
@@ -253,22 +350,25 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
             }
             last[row.id] = row.indicator
         }
-        if (last != saved) {
-            saved = HashMap(last)
-            model.alerts.lastSeen = last
-        }
-        if (held) {
+        save()
+        if (held && title(rows) != shown) {
             runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, summary(rows)) }
         }
     }
 
+    private fun save() {
+        if (last == saved) return
+        saved = HashMap(last)
+        model.alerts.lastSeen = last
+    }
+
     /// Nothing is said until the chat has stayed at rest a moment: between two queued messages it
     /// looks finished too.
-    private fun end(chatId: String, failed: Boolean) {
+    private fun end(chatId: String, failed: Boolean, settle: Boolean = true) {
         ending[chatId] = scope.launch {
-            delay(SETTLE_MS)
+            if (settle) delay(SETTLE_MS)
             ending.remove(chatId)
-            val row = model.row(chatId) ?: return@launch
+            val row = row(chatId) ?: return@launch
             if (row.deviceOnline && away(chatId)) AgentNotifications.ended(this@AgentWatchService, row, failed)
         }
     }
@@ -278,23 +378,37 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
         ending[chatId] = scope.launch {
             val words = if (away(chatId)) withTimeoutOrNull(QUESTION_MS) { question(chatId) } else null
             ending.remove(chatId)
-            val row = model.row(chatId) ?: return@launch
+            val row = row(chatId) ?: return@launch
             if (away(chatId)) AgentNotifications.needsYou(this@AgentWatchService, row, words)
         }
     }
 
     private suspend fun question(chatId: String): String {
         val client = model.client.value ?: awaitCancellation()
-        val session = runCatching { client.openSession(chatId) }.getOrNull() ?: awaitCancellation()
-        session.use {
-            while (true) {
-                it.composer().openInput?.questions?.firstOrNull()?.question?.let { words -> return words }
-                delay(200)
+        // Only the chat itself has the words, so a resting client connects for a moment.
+        if (resting) {
+            awake.acquire(QUESTION_MS + AWAKE_MS)
+            client.stir()
+        }
+        try {
+            val session = runCatching { client.openSession(chatId) }.getOrNull() ?: awaitCancellation()
+            session.use {
+                while (true) {
+                    it.composer().openInput?.questions?.firstOrNull()?.question?.let { words -> return words }
+                    delay(200)
+                }
             }
+        } finally {
+            if (resting) client.onBackgroundIdle()
         }
     }
 
     private fun away(chatId: String) = chatId in model.alerts && (background || chatId !in model.openChats)
+
+    private fun title(rows: List<SessionRow>): String {
+        val chats = model.alerts.on.value.size
+        return rows.singleOrNull()?.takeIf { chats == 1 }?.title?.ifBlank { null }?.let { "Watching “$it”" } ?: if (chats == 1) "Watching a chat" else "Watching $chats chats"
+    }
 
     private fun summary(rows: List<SessionRow>): Notification {
         val manager = getSystemService(NotificationManager::class.java)
@@ -307,7 +421,8 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
             )
         }
         val chats = model.alerts.on.value.size
-        val title = rows.singleOrNull()?.takeIf { chats == 1 }?.title?.ifBlank { null }?.let { "Watching “$it”" } ?: "Watching $chats chats"
+        val title = title(rows)
+        shown = title
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -335,6 +450,7 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
         running = false
         ProcessLifecycleOwner.get().lifecycle.removeObserver(this)
         scope.cancel()
+        if (awake.isHeld) awake.release()
         (application as? ZeronApplication)?.model?.agentWatchEnded()
         super<Service>.onDestroy()
     }
@@ -345,6 +461,12 @@ class AgentWatchService : Service(), DefaultLifecycleObserver {
         private const val ACTION_OFF = "sh.zeron.android.ALERTS_OFF"
         private const val SETTLE_MS = 2_500L
         private const val QUESTION_MS = 5_000L
+        private const val AWAKE_MS = 5_000L
+        private const val CATCH_UP_MS = 15_000L
+        private const val RETRY_MS = 5_000L
+        private const val RETRY_AWAKE_MS = 20_000L
+        private const val RETRY_MAX_MS = 10 * 60_000L
+        private const val OLD_SERVER_MS = 30 * 60_000L
 
         @Volatile var running = false
             private set

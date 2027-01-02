@@ -1,6 +1,7 @@
 pub mod attachments;
 pub mod auth;
 pub mod catalog;
+pub mod chat_watch;
 mod client;
 pub mod cloud;
 mod cloud_stage;

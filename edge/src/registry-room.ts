@@ -23,6 +23,7 @@ import {
   type Category,
   type PushPrefs
 } from "./push-notify";
+import { ChatWatch, parseWatch, watchedChat } from "./chat-watch";
 
 const RUNNER_FULL_TRIES = 3;
 const runnerSentKey = (device: string): string => `runnerSentAll:${device}`;
@@ -107,6 +108,7 @@ export class RegistryRoom implements DurableObject {
   private readonly sql: WriteMeter;
   private readonly unflushedOutcomes = new Map<string, PushOutcome>();
   private flushAt?: number;
+  private readonly watches = new Map<string, ChatWatch>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx;
@@ -454,6 +456,23 @@ export class RegistryRoom implements DurableObject {
       }
     }
 
+    if (url.pathname === "/watch" && request.method === "POST") {
+      const device = url.searchParams.get("device") ?? "";
+      const asked = parseWatch(await request.json().catch(() => null));
+      if (device === "" || asked === null) return json({ error: "bad_request", message: "device and chats required" }, 400);
+      // A phone that asks again has given up on its last request.
+      this.watches.get(device)?.end();
+      const watch = new ChatWatch(
+        asked.chats,
+        (id, seen) => watchedChat(this.loadRow("chats", id), this.loadRow("sessions", id), seen, Date.now()),
+        asked.waitMs
+      );
+      this.watches.set(device, watch);
+      const chats = await watch.answered;
+      if (this.watches.get(device) === watch) this.watches.delete(device);
+      return json({ chats });
+    }
+
     if (url.pathname === "/rows" && request.method === "GET") {
       const sinceRaw = url.searchParams.get("since");
       const sinceNum = sinceRaw === null ? NaN : Number(sinceRaw);
@@ -717,6 +736,9 @@ export class RegistryRoom implements DurableObject {
         send(socket, { t: "rows", seq, rows: this.visible(rows, runner, view) });
       }
       this.notifySessions(sessionsBefore, touched);
+      if (rows.some((row) => row.kind === "sessions" || row.kind === "chats")) {
+        for (const watch of this.watches.values()) watch.check();
+      }
     }
     return { ok: true, batch, seq, applied, rejected };
   }

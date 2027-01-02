@@ -9,8 +9,26 @@ import uniffi.zeron_core.ChatIndicator.ERRORED
 import uniffi.zeron_core.ChatIndicator.IDLE
 import uniffi.zeron_core.ChatIndicator.WAITING
 import uniffi.zeron_core.ChatIndicator.WORKING
+import uniffi.zeron_core.ChatStanding
+import uniffi.zeron_core.WatchState
 
 class ChatAlertsTest {
+    private fun told(state: WatchState, news: Boolean) = ChatStanding("c", state, null, news, "", null)
+
+    @Test fun `the first answer is held against what the phone saw itself`() {
+        assertEquals(ChatAlert.Finished, alertFor(false, WORKING, told(WatchState.REST, false)))
+        assertEquals(ChatAlert.Asks, alertFor(false, WORKING, told(WatchState.ASKS, false)))
+        assertNull(alertFor(false, COMPLETED, told(WatchState.REST, false)))
+        assertNull(alertFor(false, null, told(WatchState.ASKS, false)))
+    }
+
+    @Test fun `later answers say themselves what is news`() {
+        assertEquals(ChatAlert.Finished, alertFor(true, COMPLETED, told(WatchState.REST, true)))
+        assertEquals(ChatAlert.Failed, alertFor(true, ERRORED, told(WatchState.FAILED, true)))
+        assertNull(alertFor(true, WORKING, told(WatchState.REST, false)))
+        assertNull(alertFor(true, AWAITING_INPUT, told(WatchState.BUSY, true)))
+    }
+
     @Test fun aQuestionIsSaidWhateverCameBefore() {
         for (before in listOf(WORKING, WAITING, IDLE, COMPLETED)) assertEquals(ChatAlert.Asks, alertFor(before, AWAITING_INPUT))
     }

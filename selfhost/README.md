@@ -49,8 +49,12 @@ Tap the bell in a chat, or hold a chat in the list and tap "Notify me". The
 phone then tells you when that chat asks something or finishes. "Turn off", on
 the list or in the ongoing notification, stops all of them.
 
-The phone keeps its own connection to your server for this, since Google's push
-service only works with Zeron's. That has three effects:
+Google's push service only works with Zeron's own server, so the phone asks yours
+instead. Half a minute after you leave the app it closes its connections and
+leaves one request open, which the server answers only when a chat with a bell
+has something to say. The rest of the time the phone can sleep. This needs the
+server to be up to date; with an older one the phone stays connected, which uses
+much more battery. It has three effects:
 
 - A small ongoing notification shows while a bell is on.
 - The phone has to stay on the tailnet.

@@ -493,7 +493,10 @@ impl LiveBackend {
             loop {
                 tokio::select! {
                     _ = cancel.cancelled() => return,
-                    _ = beat.tick() => {
+                    _ = async {
+                        zeron_sync::wake::until_awake().await;
+                        beat.tick().await;
+                    } => {
                         let Some(inner) = weak.upgrade() else { return };
                         if inner.is_foreground()
                             && let Some(live) = inner.live()

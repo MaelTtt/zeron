@@ -767,7 +767,10 @@ impl Client {
             loop {
                 tokio::select! {
                     _ = cancel.cancelled() => return,
-                    _ = interval.tick() => {}
+                    _ = async {
+                        interval.tick().await;
+                        zeron_sync::wake::until_awake().await;
+                    } => {}
                 }
                 let Some(inner) = ticker.upgrade() else {
                     return;
@@ -1550,6 +1553,13 @@ impl Client {
         Ok(())
     }
 
+    pub(crate) async fn edge_access(&self) -> Result<Option<(String, String)>> {
+        let Some(live) = self.inner.live() else {
+            return Ok(None);
+        };
+        Ok(Some((live.edge.clone(), self.inner.tokens.bearer().await?)))
+    }
+
     pub async fn unregister_push_target(&self) -> Result<()> {
         let Some(live) = self.inner.live() else {
             return Ok(());
@@ -1854,6 +1864,17 @@ impl Client {
             if let Some(direct) = live.direct() {
                 direct.rest(true);
             }
+        }
+    }
+
+    /// Connects again without coming to the foreground, until `on_background_idle`.
+    pub fn stir(&self) {
+        if self.inner.is_demo() {
+            return;
+        }
+        zeron_sync::wake::set_resting(false);
+        if let Some(direct) = self.inner.live().and_then(|live| live.direct()) {
+            direct.rest(false);
         }
     }
 

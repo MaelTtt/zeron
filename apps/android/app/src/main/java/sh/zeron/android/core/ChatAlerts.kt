@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import uniffi.zeron_core.ChatIndicator
+import uniffi.zeron_core.ChatStanding
+import uniffi.zeron_core.WatchState
 
 /** The chats this phone notifies about. Kept on the phone alone: a computer never hears of them. */
 class ChatAlerts(private val settings: SharedPreferences) {
@@ -33,6 +35,29 @@ class ChatAlerts(private val settings: SharedPreferences) {
     private companion object {
         const val KEY = "alertChats"
         const val SEEN = "alertChatsSeen"
+    }
+}
+
+/** How a chat the server told of would show in the list. */
+internal fun indicatorOf(state: WatchState): ChatIndicator? = when (state) {
+    WatchState.ASKS -> ChatIndicator.AWAITING_INPUT
+    WatchState.FAILED -> ChatIndicator.ERRORED
+    WatchState.BUSY -> ChatIndicator.WORKING
+    WatchState.REST -> ChatIndicator.COMPLETED
+    WatchState.GONE -> null
+}
+
+/** What the server's answer is worth saying. [asked] is false for the first answer about a chat,
+ * which only says how it stands: then what the phone itself saw [before] decides. */
+internal fun alertFor(asked: Boolean, before: ChatIndicator?, now: ChatStanding): ChatAlert? {
+    val indicator = indicatorOf(now.state) ?: return null
+    if (!asked) return alertFor(before, indicator)
+    if (!now.news) return null
+    return when (now.state) {
+        WatchState.ASKS -> ChatAlert.Asks
+        WatchState.FAILED -> ChatAlert.Failed
+        WatchState.REST -> ChatAlert.Finished
+        WatchState.BUSY, WatchState.GONE -> null
     }
 }
 
