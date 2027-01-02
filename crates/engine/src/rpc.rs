@@ -517,6 +517,7 @@ fn shared_image_folder(
         zeron_proto::projectless::is_home_cwd(cwd)
             || std::fs::canonicalize(cwd).is_ok_and(|cwd| cwd == canonical_home)
     });
+    let path = home.join(path);
     let visible = path.strip_prefix(home).ok()?.components().all(
         |c| matches!(c, Component::Normal(name) if !name.to_string_lossy().starts_with('.')),
     );
@@ -7225,6 +7226,9 @@ mod tests {
             assert_eq!(root(picture.clone(), cwd), Some(home.clone()), "{cwd:?}");
         }
         assert_eq!(root(picture, Some(&project_cwd)), None);
+        let relative = std::path::PathBuf::from("./Images/x.png");
+        assert_eq!(root(relative.clone(), Some("~")), Some(home.clone()));
+        assert_eq!(root(relative, Some(&project_cwd)), None);
     }
 
     #[test]
