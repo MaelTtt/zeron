@@ -471,6 +471,13 @@ impl CoreClient {
         Ok(bytes.as_ref().clone())
     }
 
+    pub async fn read_chat_image(&self, device_id: String, chat_id: String, path: String) -> CoreResult<Vec<u8>> {
+        let client = self.client.clone();
+        let bytes =
+            on_runtime(async move { client.read_chat_image(&device_id, &chat_id, &path).await }).await?;
+        Ok(bytes.as_ref().clone())
+    }
+
     pub fn set_network_online(&self, online: bool) {
         self.client.set_network_online(online);
     }

@@ -316,6 +316,8 @@ enum Msg {
     Toggle(u64),
     ToggleDetail { row: u64, detail: u64, open: bool },
     Visual(Option<u64>),
+    ReplyImages(bool),
+    ImageMeasured { reference: String, size: (f32, f32) },
     Shutdown,
 }
 
@@ -412,6 +414,18 @@ impl TranscriptView {
 
     pub fn visual(&self, id: String) -> Option<Arc<crate::visual::VisualSession>> {
         self.visuals.session(&id)
+    }
+
+    /// Draws the pictures a reply names as `reply-image:` widgets instead of links.
+    pub fn set_reply_images(&self, enabled: bool) {
+        self.send(Msg::ReplyImages(enabled));
+    }
+
+    /// Reports a reply picture's size once read, or zeros when it couldn't be.
+    pub fn image_measured(&self, reference: String, width: f32, height: f32) {
+        if let Some(path) = reference.strip_prefix(markdown::REPLY_IMAGE) {
+            self.send(Msg::ImageMeasured { reference: path.to_owned(), size: (width, height) });
+        }
     }
 
     pub fn attach(&self, client: Arc<crate::client_ffi::CoreClient>, chat_id: String) -> bool {
@@ -550,6 +564,7 @@ pub(crate) struct Worker {
     shared: Arc<Shared>,
     listener: Option<Arc<dyn LayoutListener>>,
     visuals: Option<Arc<crate::visual::VisualHub>>,
+    images: markdown::ReplyImages,
 }
 
 impl Worker {
@@ -572,6 +587,7 @@ impl Worker {
             shared,
             listener: Some(listener),
             visuals,
+            images: markdown::ReplyImages::default(),
         }
     }
 
@@ -606,6 +622,14 @@ impl Worker {
                         }
                         dirty = true;
                     }
+                    Msg::ReplyImages(enabled) => {
+                        if self.images.enabled != enabled {
+                            self.images.enabled = enabled;
+                            self.rebuild();
+                            dirty = true;
+                        }
+                    }
+                    Msg::ImageMeasured { reference, size } => dirty |= self.image_measured(reference, size),
                     Msg::Toggle(key) => {
                         if !self.builder.expanded.remove(&key) && !self.builder.collapsed.remove(&key) {
                             if self.is_open(key) {
@@ -626,6 +650,15 @@ impl Worker {
                 }
             }
         }
+    }
+
+    fn image_measured(&mut self, reference: String, size: (f32, f32)) -> bool {
+        if self.images.sizes.get(&reference) == Some(&size) {
+            return false;
+        }
+        self.builder.forget_image(&reference);
+        self.images.sizes.insert(reference, size);
+        true
     }
 
     fn set_math(&mut self, math: MathSettings) -> bool {
@@ -668,6 +701,7 @@ impl Worker {
                 math_failures: &mut self.math_failures,
                 in_table: false,
                 math_area: 0.0,
+                images: &self.images,
             };
             self.builder.build(&mut ctx, &self.input)
         };

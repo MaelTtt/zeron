@@ -496,6 +496,34 @@ fn chat_image_folder(
     Ok(folder)
 }
 
+/// Folders a reply may show pictures from besides its chat's own: Droid saves its captures outside
+/// every project, and a chat in the home folder has only that folder's visible files.
+fn shared_image_folder(
+    path: &std::path::Path,
+    cwd: Option<&str>,
+    home: &std::path::Path,
+    data: &[std::path::PathBuf],
+) -> Option<std::path::PathBuf> {
+    use std::path::Component;
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    let captures = home.join(".factory").join("temp").join("capture");
+    if path.starts_with(&captures) {
+        return Some(captures);
+    }
+    let canonical_home = std::fs::canonicalize(home).ok()?;
+    let in_home = cwd.is_none_or(|cwd| {
+        zeron_proto::projectless::is_home_cwd(cwd)
+            || std::fs::canonicalize(cwd).is_ok_and(|cwd| cwd == canonical_home)
+    });
+    let visible = path.strip_prefix(home).ok()?.components().all(
+        |c| matches!(c, Component::Normal(name) if !name.to_string_lossy().starts_with('.')),
+    );
+    (in_home && visible && !data.iter().any(|dir| path.starts_with(dir)))
+        .then(|| home.to_path_buf())
+}
+
 fn meaningful_cwd(cwd: Option<String>) -> Option<String> {
     cwd.filter(|cwd| {
         let trimmed = cwd.trim();
@@ -1490,7 +1518,11 @@ impl EngineRpc {
         self.file_search_root(p).await
     }
 
-    fn chat_image_root(&self, chat_id: &str) -> Result<std::path::PathBuf, RpcError> {
+    fn chat_image_root(
+        &self,
+        chat_id: &str,
+        path: &std::path::Path,
+    ) -> Result<std::path::PathBuf, RpcError> {
         let refused = |why: &str| RpcError::BadParams(why.into());
         let chat = self
             .workspace
@@ -1506,6 +1538,9 @@ impl EngineRpc {
             self.uploads.dir().to_path_buf(),
             self.repos.scratch_root(),
         ];
+        if let Some(root) = shared_image_folder(path, chat.cwd.as_deref(), &home, &data) {
+            return Ok(root);
+        }
         chat_image_folder(
             chat.cwd.as_deref(),
             &self.repos.scratch_root(),
@@ -6055,9 +6090,10 @@ impl RpcService for EngineRpc {
             }
             methods::READ_CHAT_IMAGE_CHUNK => {
                 let p: ReadChatImageChunkParams = parse_params(params)?;
-                let root = self.chat_image_root(&p.chat_id)?;
+                let root = self.chat_image_root(&p.chat_id, std::path::Path::new(&p.path))?;
+                let path = root.join(&p.path).to_string_lossy().into_owned();
                 let chunk = tokio::task::spawn_blocking(move || {
-                    crate::uploads::read_chat_image_chunk(&p.path, p.offset, &root)
+                    crate::uploads::read_chat_image_chunk(&path, p.offset, &root)
                 })
                 .await
                 .map_err(|e| RpcError::Failed(e.to_string()))?
@@ -7155,6 +7191,40 @@ mod tests {
             assert!(error.contains(why), "{cwd:?}: {error}");
         }
         assert!(!scratch_root.join("2026-10-25-zzzz9999").exists());
+    }
+
+    #[test]
+    fn captures_and_visible_home_pictures_are_shared() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let project = home.join("code");
+        std::fs::create_dir_all(&project).unwrap();
+        let data = [home.join("zeron-data")];
+        let captures = home.join(".factory").join("temp").join("capture");
+        let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
+        let (home_cwd, project_cwd) = (text(&home), text(&project));
+        let root = |path: std::path::PathBuf, cwd: Option<&str>| {
+            shared_image_folder(&path, cwd, &home, &data)
+        };
+        for cwd in [None, Some("~"), Some(&*home_cwd), Some(&*project_cwd)] {
+            let shot = captures.join("ab12").join("shot.png");
+            assert_eq!(root(shot, cwd), Some(captures.clone()), "{cwd:?}");
+            for refused in [
+                home.join(".factory").join("auth.png"),
+                home.join(".ssh").join("x.png"),
+                captures.join("..").join("x.png"),
+                home.join("code").join("..").join("x.png"),
+                home.join("zeron-data").join("x.png"),
+                dir.path().join("x.png"),
+            ] {
+                assert_eq!(root(refused.clone(), cwd), None, "{refused:?} {cwd:?}");
+            }
+        }
+        let picture = home.join("Images").join("x.png");
+        for cwd in [None, Some("~"), Some(&*home_cwd)] {
+            assert_eq!(root(picture.clone(), cwd), Some(home.clone()), "{cwd:?}");
+        }
+        assert_eq!(root(picture, Some(&project_cwd)), None);
     }
 
     #[test]

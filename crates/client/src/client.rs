@@ -1703,6 +1703,14 @@ impl Client {
         Ok(bytes)
     }
 
+    /// A picture a reply names by its path on the chat's own device.
+    pub async fn read_chat_image(&self, device_id: &str, chat_id: &str, path: &str) -> Result<Arc<Vec<u8>>> {
+        match self.inner.backend() {
+            Backend::Demo(demo) => demo.read_attachment(path),
+            Backend::Live(live) => Ok(Arc::new(live.relay.read_chat_image(device_id, chat_id, path).await?)),
+        }
+    }
+
     pub fn set_network_online(&self, online: bool) {
         let was = self.inner.path_online.swap(online, Ordering::AcqRel);
         self.inner.path_report.send_if_modified(|path| {

@@ -12,6 +12,26 @@ pub(crate) struct Ctx<'a> {
     pub math_failures: &'a mut MathFailures,
     pub in_table: bool,
     pub math_area: f32,
+    pub images: &'a ReplyImages,
+}
+
+/// Marks a widget whose picture is a path named in a reply, not an upload.
+pub(crate) const REPLY_IMAGE: &str = "reply-image:";
+
+/// The pictures a reply names, for hosts that draw them in place of their links.
+#[derive(Default)]
+pub(crate) struct ReplyImages {
+    pub enabled: bool,
+    pub sizes: std::collections::HashMap<String, (f32, f32)>,
+}
+
+fn reply_picture(source: &str) -> bool {
+    let source = source.trim();
+    let scheme = source.find(':').is_some_and(|i| i > 1 && source[..i].bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b)));
+    let raster = source.rsplit_once('.').is_some_and(|(_, ext)| {
+        ["png", "jpg", "jpeg", "webp", "gif"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+    });
+    raster && !scheme && !source.starts_with(['~']) && !source.starts_with("//")
 }
 
 #[derive(Default)]
@@ -248,6 +268,25 @@ pub(crate) enum PBlock {
     List { items: Vec<PItem>, marker_w: f32 },
     Table(Box<PTable>),
     Rule,
+    Image(PImage),
+    Stack(Vec<PBlock>),
+}
+
+pub(crate) struct PImage {
+    pub reference: String,
+    alt: String,
+    size: Option<(f32, f32)>,
+}
+
+impl PBlock {
+    pub fn shows(&self, reference: &str) -> bool {
+        match self {
+            PBlock::Image(image) => image.reference == reference,
+            PBlock::Stack(children) | PBlock::Quote(children) => children.iter().any(|b| b.shows(reference)),
+            PBlock::List { items, .. } => items.iter().any(|i| i.children.iter().any(|b| b.shows(reference))),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -429,9 +468,37 @@ pub(crate) fn prepare_plain(
     }
 }
 
+fn prepare_paragraph(ctx: &mut Ctx, runs: &[InlineRun], muted: bool) -> PBlock {
+    let picture = |run: &InlineRun| run.style.image.as_ref().filter(|i| reply_picture(&i.source)).cloned();
+    if !ctx.images.enabled || !runs.iter().any(|r| picture(r).is_some()) {
+        return PBlock::Text(prepare_runs(ctx, runs, TextKind::Body, muted));
+    }
+    let mut blocks = Vec::new();
+    for piece in runs.chunk_by(|a, b| picture(a).is_none() && picture(b).is_none()) {
+        if let Some(image) = picture(&piece[0]) {
+            let reference = image.source.trim().to_owned();
+            let size = ctx.images.sizes.get(&reference).copied();
+            blocks.push(PBlock::Image(PImage { reference, alt: image.alt, size }));
+            continue;
+        }
+        let mut words = piece.to_vec();
+        let plain = |run: &InlineRun| run.style.image.is_none() && run.style.task.is_none();
+        if let Some(first) = words.first_mut().filter(|r| plain(r)) {
+            first.text = first.text.trim_start().to_owned();
+        }
+        if let Some(last) = words.last_mut().filter(|r| plain(r)) {
+            last.text.truncate(last.text.trim_end().len());
+        }
+        if words.iter().any(|r| r.style.image.is_some() || !r.text.trim().is_empty()) {
+            blocks.push(PBlock::Text(prepare_runs(ctx, &words, TextKind::Body, muted)));
+        }
+    }
+    if blocks.len() == 1 { blocks.remove(0) } else { PBlock::Stack(blocks) }
+}
+
 pub(crate) fn prepare_block(ctx: &mut Ctx, block: &Block, depth: usize, muted: bool) -> PBlock {
     match block {
-        Block::Paragraph { runs } => PBlock::Text(prepare_runs(ctx, runs, TextKind::Body, muted)),
+        Block::Paragraph { runs } => prepare_paragraph(ctx, runs, muted),
         Block::Heading { level, runs } => {
             PBlock::Heading(prepare_runs(ctx, runs, TextKind::Heading(*level), muted))
         }
@@ -682,6 +749,9 @@ pub(crate) mod geom {
     pub const CELL_PAD_Y: f32 = 7.0;
     pub const RULE_HEIGHT: f32 = 21.0;
     pub const MATH_PAD_Y: f32 = 6.0;
+    pub const PICTURE_MAX_H: f32 = 420.0;
+    pub const PICTURE_MIN: f32 = 32.0;
+    pub const PICTURE_FAILED: f32 = 40.0;
 }
 
 #[derive(Clone, Copy)]
@@ -875,6 +945,8 @@ pub(crate) fn place(block: &PBlock, px: Px, x: f32, y: f32, width: f32, out: Opt
             h
         }
         PBlock::Table(t) => place_table(t, px, x, y, width, out),
+        PBlock::Image(image) => place_image(image, px, x, y, width, out),
+        PBlock::Stack(children) => place_stack(children, px, x, y, width, PARA_GAP, out),
         PBlock::Rule => {
             let h = px.v(RULE_HEIGHT);
             if let Some(out) = out {
@@ -883,6 +955,22 @@ pub(crate) fn place(block: &PBlock, px: Px, x: f32, y: f32, width: f32, out: Opt
             h
         }
     }
+}
+
+fn place_image(image: &PImage, px: Px, x: f32, y: f32, width: f32, out: Option<&mut DisplayBuilder>) -> f32 {
+    use geom::*;
+    let (w, h) = match image.size {
+        Some((iw, ih)) if iw > 0.0 && ih > 0.0 => {
+            let w = width.min(iw).min(px.v(PICTURE_MAX_H) * iw / ih);
+            (w.max(px.v(PICTURE_MIN)).min(width), (w * ih / iw).max(px.v(PICTURE_MIN)))
+        }
+        Some(_) => (width, px.v(PICTURE_FAILED)),
+        None => (width, (width / 1.6).min(px.v(PICTURE_MAX_H))),
+    };
+    if let Some(out) = out {
+        out.widget(WidgetKind::Image { reference: format!("{REPLY_IMAGE}{}", image.reference) }, (x, y, w, h), Some(image.alt.clone()));
+    }
+    h
 }
 
 fn first_line_above(blocks: &[PBlock], width: f32) -> f32 {

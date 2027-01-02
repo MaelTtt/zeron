@@ -286,6 +286,12 @@ impl RowBuilder {
         self.pending.retain(|_, (_, row)| row.key != key);
     }
 
+    pub fn forget_image(&mut self, reference: &str) {
+        let shows = |core: &RowCore| matches!(&core.content, Content::Block(b) if b.shows(reference));
+        self.entries.retain(|_, s| !s.rows.iter().any(|p| shows(&p.core)));
+        self.parts.retain(|_, s| !s.blocks.iter().any(|(_, core)| shows(core)));
+    }
+
     fn entry_sig(&self, entry: &SessionMessageEntry, first: bool, prev: Option<MessageRole>, workspace: Option<&WorkspaceSnapshot>) -> u64 {
         let gaps = (first as u64) | ((prev.map_or(0, |r| r as u64 + 1)) << 1);
         use std::hash::{Hash, Hasher};
@@ -1244,6 +1250,8 @@ pub(crate) fn content_heap_bytes(content: &Content) -> usize {
                 .sum(),
             PBlock::Table(t) => t.cells.iter().flatten().map(|c| c.p.heap_bytes() + math_bytes(c)).sum(),
             PBlock::Rule => 0,
+            PBlock::Image(i) => i.reference.len(),
+            PBlock::Stack(children) => children.iter().map(block).sum(),
         }
     }
     match content {

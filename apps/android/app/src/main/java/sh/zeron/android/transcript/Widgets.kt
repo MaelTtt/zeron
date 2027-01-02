@@ -112,7 +112,8 @@ private fun Widget(state: TranscriptState, model: RowModel, w: Widget, palette: 
                 tint = Color(palette[if (kind.failed) ColorRole.DANGER else ColorRole.TEXT_TERTIARY]),
             )
         }
-        is WidgetKind.Image -> RemoteImage(kind.reference, w, actions) { state.uploadProgress }
+        is WidgetKind.Image -> if (kind.reference.startsWith(REPLY_IMAGE)) ReplyImage(state, kind.reference, w.payload.orEmpty(), actions)
+        else RemoteImage(kind.reference, w, actions) { state.uploadProgress }
         WidgetKind.Spinner -> CircularProgressIndicator(Modifier.fillMaxSize().padding(1.dp), strokeWidth = 1.5.dp, color = Color(palette[ColorRole.TEXT_TERTIARY]))
         is WidgetKind.Working -> WorkingIndicator(kind.sinceMs, kind.streaming, palette)
         is WidgetKind.Detail -> Tap("${kind.title} details") { actions.showText(kind.title, w.payload ?: "", true) }
@@ -295,7 +296,83 @@ object IconAssets {
     }
 }
 
-private val images = LruCache<String, ImageBitmap>(48)
+/** The layout's mark for a picture a reply names by path, rather than an upload. */
+const val REPLY_IMAGE = "reply-image:"
+
+private const val SHOWN_PIXELS = 4_000_000
+private val RETRIES = longArrayOf(0, 3_000, 10_000, 30_000)
+
+class LoadedImage(val image: ImageBitmap, val width: Int, val height: Int) {
+    companion object {
+        /** Decodes for the transcript: large pictures come back smaller, with their real size beside them. */
+        fun shown(bytes: ByteArray): LoadedImage? {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            val (w, h) = o.outWidth to o.outHeight
+            if (w <= 0 || h <= 0) return null
+            o.inJustDecodeBounds = false
+            o.inSampleSize = sampleFor(w, h)
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)?.let { LoadedImage(it.asImageBitmap(), w, h) }
+        }
+
+        fun sampleFor(w: Int, h: Int): Int {
+            var n = 1
+            while ((w / n).toLong() * (h / n) > SHOWN_PIXELS) n *= 2
+            return n
+        }
+    }
+}
+
+private val images = object : LruCache<String, LoadedImage>(96 shl 20) {
+    override fun sizeOf(key: String, value: LoadedImage) = value.image.width * value.image.height * 4
+}
+
+@Composable
+private fun ReplyImage(state: TranscriptState, reference: String, alt: String, actions: TranscriptActions) {
+    val key = "${actions.chatId}|$reference"
+    var shown by remember(key) { mutableStateOf(images.get(key)) }
+    var failed by remember(key) { mutableStateOf(false) }
+    var tries by remember(key) { mutableStateOf(0) }
+    LaunchedEffect(key, tries) {
+        for (wait in RETRIES) {
+            kotlinx.coroutines.delay(wait)
+            val got = shown ?: actions.loadImage(reference)?.also { images.put(key, it) }
+            shown = got
+            failed = got == null
+            state.engine.imageMeasured(reference, got?.width?.toFloat() ?: 0f, got?.height?.toFloat() ?: 0f)
+            if (got != null) break
+        }
+    }
+    val name = alt.ifEmpty { reference.substringAfterLast('/') }
+    val image = shown?.image
+    val shape = RoundedCornerShape(8.dp)
+    when {
+        image != null -> Image(
+            image,
+            name,
+            Modifier.fillMaxSize().clip(shape).clickable(onClickLabel = "Open image") { actions.openImage(reference) },
+            contentScale = ContentScale.Fit,
+        )
+        failed -> Row(
+            Modifier.fillMaxSize().clip(shape).clickable(onClickLabel = "Try again") {
+                failed = false
+                tries++
+            },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ZIcon(ZIcons.Gallery, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "$name couldn't be shown",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        else -> Box(Modifier.fillMaxSize().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).semantics { contentDescription = name })
+    }
+}
 
 @Composable
 private fun RemoteImage(reference: String, w: Widget, actions: TranscriptActions, progress: () -> Double?) {
@@ -311,7 +388,7 @@ private fun RemoteImage(reference: String, w: Widget, actions: TranscriptActions
             .clickable(enabled = image != null && !pending, onClickLabel = "Open image") { actions.openImage(reference) },
         contentAlignment = Alignment.Center,
     ) {
-        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        image?.let { Image(it.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh))
         val p = if (pending) progress() else null
         androidx.compose.animation.AnimatedVisibility(p != null, enter = fadeIn(), exit = fadeOut()) {

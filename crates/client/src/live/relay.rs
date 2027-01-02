@@ -289,16 +289,19 @@ impl Relay {
     }
 
     pub(crate) async fn read_attachment(&self, device_id: &str, path: &str) -> Result<Vec<u8>> {
+        self.read_chunks(device_id, methods::READ_ATTACHMENT_CHUNK, json!({ "path": path })).await
+    }
+
+    pub(crate) async fn read_chat_image(&self, device_id: &str, chat_id: &str, path: &str) -> Result<Vec<u8>> {
+        self.read_chunks(device_id, methods::READ_CHAT_IMAGE_CHUNK, json!({ "chatId": chat_id, "path": path })).await
+    }
+
+    async fn read_chunks(&self, device_id: &str, method: &str, mut params: Value) -> Result<Vec<u8>> {
         let mut out = Vec::new();
         let mut offset: u64 = 0;
         for _ in 0..1000 {
-            let reply = self
-                .call(
-                    device_id,
-                    methods::READ_ATTACHMENT_CHUNK,
-                    json!({ "path": path, "offset": offset }),
-                )
-                .await?;
+            params["offset"] = json!(offset);
+            let reply = self.call(device_id, method, params.clone()).await?;
             let data = reply
                 .get("data")
                 .and_then(Value::as_str)

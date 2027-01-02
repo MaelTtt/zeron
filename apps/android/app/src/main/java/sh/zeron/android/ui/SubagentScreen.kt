@@ -43,10 +43,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sh.zeron.android.core.AppModel
 import sh.zeron.android.design.ZIcon
 import sh.zeron.android.design.ZIcons
+import sh.zeron.android.transcript.LoadedImage
 import sh.zeron.android.transcript.Transcript
 import sh.zeron.android.transcript.TranscriptActions
 import sh.zeron.android.transcript.TranscriptState
@@ -91,6 +95,7 @@ fun SubagentScreen(
     var unavailable by remember { mutableStateOf(false) }
     val density = LocalDensity.current.density
     DisposableEffect(docId) {
+        transcript.engine.setReplyImages(true)
         if (!transcript.engine.attachSubagent(core, parentId, docId, !running)) unavailable = true
         model.row(rootChatId)?.deviceId?.let { transcript.setVisualSource(core, it, maxOf(2f, density)) }
         onDispose { transcript.close() }
@@ -111,10 +116,24 @@ fun SubagentScreen(
     }
     val clipboard = LocalClipboardManager.current
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var viewing by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    viewing?.let { ImageViewer(it) { viewing = null } }
     val actions = remember(docId) {
         TranscriptActions(
             openUrl = {},
-            loadImage = { null },
+            loadImage = { ref ->
+                model.row(rootChatId)?.deviceId
+                    ?.let { readPicture(core, it, rootChatId, ref) }
+                    ?.let { withContext(Dispatchers.Default) { LoadedImage.shown(it) } }
+            },
+            openImage = { ref ->
+                scope.launch {
+                    val bytes = model.row(rootChatId)?.deviceId?.let { readPicture(core, it, rootChatId, ref) }
+                    viewing = bytes?.let { withContext(Dispatchers.Default) { LoadedImage.shown(it)?.image } }
+                }
+            },
+            chatId = rootChatId,
             showText = { _, _, _ -> },
             openSubagent = { doc, t, r -> onOpenSubagent(docId, doc, t, r) },
         )

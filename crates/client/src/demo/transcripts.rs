@@ -792,7 +792,12 @@ find ~/Downloads -maxdepth 1 -mtime +90 ! -name '_archive-*' \
 
 ```json
 { "moved": 377, "deleted": 35, "freedBytes": 18432000000 }
-```"#,
+```
+
+Here is the folder now:
+
+![The archive folder](/Users/dev/.zeron/uploads/4f1c9a2e-Image_1.png)
+![A picture that is gone](/Users/dev/gone.png)"#,
                 ),
             ],
         ),

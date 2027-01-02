@@ -81,6 +81,8 @@ import kotlinx.coroutines.withContext
 import sh.zeron.android.core.AppModel
 import sh.zeron.android.design.Geist
 import sh.zeron.android.design.GeistMono
+import sh.zeron.android.transcript.LoadedImage
+import sh.zeron.android.transcript.REPLY_IMAGE
 import sh.zeron.android.transcript.Transcript
 import sh.zeron.android.transcript.TranscriptActions
 import sh.zeron.android.transcript.TranscriptState
@@ -91,6 +93,17 @@ import uniffi.zeron_core.SessionHandle
 import uniffi.zeron_core.TranscriptLoad
 
 private data class TextSheet(val title: String, val text: String, val mono: Boolean)
+
+suspend fun readPicture(core: uniffi.zeron_core.CoreClient, device: String, chatId: String, reference: String): ByteArray? = try {
+    if (reference.startsWith(REPLY_IMAGE)) core.readChatImage(device, chatId, reference.removePrefix(REPLY_IMAGE))
+    else core.readAttachment(device, reference)
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+private fun isPicturePath(url: String) = url.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -122,6 +135,7 @@ fun SessionScreen(
     val transcript = remember(chatId) { TranscriptState() }
     val density = LocalDensity.current.density
     DisposableEffect(chatId) {
+        transcript.engine.setReplyImages(true)
         transcript.engine.attach(core, chatId)
         model.row(chatId)?.deviceId?.let { transcript.setVisualSource(core, it, maxOf(2f, density)) }
         handle.setViewAttached(true)
@@ -161,29 +175,32 @@ fun SessionScreen(
     var sheet by remember { mutableStateOf<TextSheet?>(null) }
     var viewing by remember { mutableStateOf<ImageBitmap?>(null) }
     val actions = remember(chatId) {
-        suspend fun load(ref: String): ImageBitmap? {
-            val device = handle.composer().host.deviceId
-            return runCatching {
-                val bytes = core.readAttachment(device, ref)
-                withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
-            }.getOrNull()
+        suspend fun read(ref: String): ByteArray? = readPicture(core, handle.composer().host.deviceId, chatId, ref)
+        val open: (String) -> Unit = { ref ->
+            scope.launch {
+                val full = read(ref)?.let { bytes ->
+                    withContext(Dispatchers.Default) { runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull() }
+                }
+                if (full == null) model.toast("Couldn't open the image") else viewing = full
+            }
         }
-        val open: (String) -> Unit = { ref -> scope.launch { load(ref)?.let { viewing = it } } }
         TranscriptActions(
             openUrl = { url ->
                 val uri = Uri.parse(url)
-                when (uri.scheme) {
+                if (uri.scheme == null && isPicturePath(url)) open(REPLY_IMAGE + url)
+                else when (uri.scheme) {
                     "http", "https" -> CustomTabsIntent.Builder().build().launchUrl(context, uri)
                     "zeron-preview" -> uri.getQueryParameter("ref")?.let(open)
                     "zeron-chat" -> uri.getQueryParameter("id")?.takeIf { it != chatId }?.let(onOpenChat)
                     else -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                 }
             },
-            loadImage = ::load,
+            loadImage = { ref -> read(ref)?.let { withContext(Dispatchers.Default) { LoadedImage.shown(it) } } },
             showText = { title, text, mono -> sheet = TextSheet(title, text, mono) },
             openImage = open,
             openSubagent = { doc, title, running -> onOpenSubagent(chatId, doc, title, running) },
             act = { action -> if (action == "sign-in") signInTarget(model, chatId)?.let { onOpenAccounts(it, true) } },
+            chatId = chatId,
         )
     }
     val draft = remember(chatId) { ComposerModel(model.drafts.load(chatId)) }

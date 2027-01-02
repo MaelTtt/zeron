@@ -67,11 +67,13 @@ import kotlin.math.pow
 
 class TranscriptActions(
     val openUrl: (String) -> Unit,
-    val loadImage: suspend (String) -> androidx.compose.ui.graphics.ImageBitmap?,
+    val loadImage: suspend (reference: String) -> LoadedImage?,
     val showText: (title: String, text: String, mono: Boolean) -> Unit,
     val openImage: (String) -> Unit = {},
     val openSubagent: (docId: String, title: String, running: Boolean) -> Unit = { _, _, _ -> },
     val act: (String) -> Unit = {},
+    /** The chat whose folder a reply's relative picture paths are read from. */
+    val chatId: String = "",
 )
 
 /** The layout's text is set for iOS; here it is closer to the desktop's. */

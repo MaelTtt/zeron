@@ -877,6 +877,47 @@ fn rows_of(md: &str, width: f32) -> Vec<RowDisplay> {
 }
 
 #[test]
+fn reply_pictures_take_their_own_place_and_size() {
+    let md = "Look:\n![Before](/tmp/a.png)\n![After](shots/b.PNG) done. ![web](https://x.dev/c.png)";
+    let pictures = |w: &mut Worker| -> (Vec<(String, Option<String>, f32, f32)>, String, f32) {
+        let frame = w.pass();
+        let d = frame.display(0).unwrap();
+        let shown = d
+            .widgets
+            .iter()
+            .filter_map(|w| match &w.kind {
+                display::WidgetKind::Image { reference } => Some((reference.clone(), w.payload.clone(), w.w, w.h)),
+                _ => None,
+            })
+            .collect();
+        (shown, d.text.clone(), d.height)
+    };
+    let mut w = worker(390.0);
+    w.input = transcript_one(md);
+    assert!(pictures(&mut w).0.is_empty(), "off unless the host draws them");
+
+    w.images.enabled = true;
+    w.rebuild();
+    let (shown, text, before) = pictures(&mut w);
+    assert_eq!(shown.len(), 2);
+    assert_eq!((shown[0].0.as_str(), shown[0].1.as_deref()), ("reply-image:/tmp/a.png", Some("Before")));
+    assert_eq!(shown[1].0, "reply-image:shots/b.PNG");
+    assert!(text.contains("Look:") && text.contains("done. web") && !text.contains("Before"), "{text}");
+
+    assert!(w.image_measured("/tmp/a.png".into(), (2000.0, 500.0)));
+    assert!(!w.image_measured("/tmp/a.png".into(), (2000.0, 500.0)));
+    let (shown, _, after) = pictures(&mut w);
+    assert!((shown[0].2 / shown[0].3 - 4.0).abs() < 0.01, "{shown:?}");
+    assert!(after < before);
+
+    assert!(w.image_measured("/tmp/a.png".into(), (400.0, 4000.0)));
+    let (shown, ..) = pictures(&mut w);
+    assert!(shown[0].3 <= 421.0 && shown[0].2 < 100.0, "{shown:?}");
+    assert!(w.image_measured("/tmp/a.png".into(), (0.0, 0.0)));
+    assert!(pictures(&mut w).0[0].3 < 50.0);
+}
+
+#[test]
 fn inline_math_paints_glyphs_and_grows_its_line() {
     let plain = rows_of("Plain text on one line.", 390.0).remove(0);
     let d = rows_of(r"A fraction $\frac{a^2}{b_k}$ on one line.", 390.0).remove(0);
